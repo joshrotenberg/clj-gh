@@ -4,15 +4,37 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Review of the whole API and the documentation before a first release.
+Plan for 0.1.0. There are no new features in it.
+
+1. Choose a license, and add it with a changelog.
+2. Choose how to publish. Proposal: git tags, and Clojars later.
+3. Review of the names, option keys and forms of results of the whole API.
+4. Try every operation with `!` on GitHub itself, in a repository made for that
+   purpose. This needs the approval of the owner.
+5. Find the oldest version of gh that works. Only 2.107 is tested here.
+6. Install the tag in an empty project on both runtimes, then publish the release.
 
 ## For the owner
 
 - Mutations were never run against GitHub itself. Before a release, try them in a
   repository made for that purpose.
 - The remote is `joshrotenberg/clj-gh` on GitHub, since 2026-12-17.
-- CI has not run yet, so no test has run on Linux.
+- CI passes on Linux and macOS.
 - There is no license file.
+
+## Interval 23: known limits and the plan for 0.1.0 (2026-12-17)
+
+- Library: both
+- Objective: a user can read the limits without the journal.
+- Acceptance: the README has the limits that change what a user does, and the work
+  that remains is a list in order.
+- Implemented: "Known limits" in the README, and the list above.
+- Verification: `bb ci` passes locally, 91 tests with 2541 assertions, and 10 tests
+  with 276 assertions with the real gh. CI passed for the interval before this one
+  on Ubuntu and macOS.
+- Open problems: the version of gh on the runners is not printed in the log of CI.
+- Commit: pull request.
+- Next: the decisions in the list above.
 
 ## Interval 22: end of a JVM program (2026-12-17)
 

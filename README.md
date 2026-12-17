@@ -302,6 +302,22 @@ This is enough to list the operations with their options, without a registry:
    :contract (:malli/schema (meta v))})
 ```
 
+## Known limits
+
+- The operations that change something are tested with the real gh and a local
+  server, and not yet with GitHub itself.
+- After `:timeout`, `:parse-failed` or `:unavailable`, an operation with `!` can
+  have made its change. Read the state before you try again.
+- `issue-edit!` and `pr-edit!` send several requests. After an error, any part of
+  the changes can be done.
+- A list does not say when `:limit` cut it off. When the result has `:limit` items,
+  there can be more. `api-pages` and `graphql-pages` have no limit.
+- `:timeout-ms` applies to each gh command. `issue-create!` with assignees runs two.
+- When GitHub adds a new value to a field such as a state, a read with that field
+  throws `:parse-failed`. Leave the field out with `:fields`, or use `api`.
+- There are no operations for comments on lines of a review, logs of runs, files
+  of releases, auto-merge, merge queues or deletions. `api!` and `exec` can do these.
+
 ## Examples
 
 Programs in `examples` that combine several operations. Each one is a function
