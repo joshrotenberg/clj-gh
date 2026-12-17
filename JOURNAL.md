@@ -22,6 +22,24 @@ Plan for 0.1.0. There are no new features in it.
 - CI passes on Linux and macOS.
 - There is no license file.
 
+## Interval 25: checks of a known commit (2026-12-17)
+
+- Library: clj-gh
+- Objective: `pr-checks` tells failed checks from a failure of gh, and can prove
+  which commit the checks belong to. Finding P0-4 of the review of 2026-12-17.
+- Acceptance: a failure status is a result only when stderr is empty and the
+  checks have a state that gh reports with that status (1 for failed or cancelled,
+  8 for pending). `[]`, JSON with an error on stderr, or a mismatch is an error.
+  With `:head-oid`, a head that differs before or after is `:conflict`.
+- Implemented: `checks-result?`, `:head-oid` for `pr-checks`.
+- Verification: 97 tests with 2651 assertions on Babashka. With the real gh 2.89,
+  `releases` in the real tests fails about one run in three. It did so before
+  this change too.
+- Open problems: newer gh exits with 0 with `--json` whatever the checks are, so
+  the failure statuses only matter for older versions.
+- Commit: pull request.
+- Next: P0-3, credentials in arguments and errors.
+
 ## Interval 24: complete GraphQL pagination (2026-12-17)
 
 - Library: clj-gh

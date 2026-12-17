@@ -19,7 +19,8 @@
             [clj-gh.impl.process :as process]
             [clj-gh.impl.redact :as redact]
             [clj-gh.impl.resource :as resource]
-            [clj-gh.schema :as schema]))
+            [clj-gh.schema :as schema]
+            [clojure.string :as str]))
 
 (defn- common [opts]
   (select-keys opts [:cwd :env :program :timeout-ms]))
@@ -439,33 +440,75 @@
   (error/check-options! :pr-diff schema/PrOptions opts)
   (:out (apply gh :pr-diff opts (args/pr-diff opts))))
 
+(def ^:private failure-exits
+  "Some versions of gh exit with these when they print checks that failed or
+  are pending. Current gh exits with 0 when it prints JSON."
+  {1 #{:fail :cancel}
+   8 #{:pending}})
+
+(defn- checks-result?
+  "Whether a failure status only reports the state of the checks: stderr is
+  empty, and the checks have a state that gh reports with that status."
+  [{:keys [exit out err]}]
+  (let [buckets (get failure-exits exit)
+        checks (:value (parse/json out))]
+    (boolean (and buckets (str/blank? err) (vector? checks) (seq checks)
+                  (some #(and (map? %) (buckets (parse/enum (get % "bucket"))))
+                        checks)))))
+
+(defn- head-oid
+  "The id of the commit at the head of a pull request."
+  [op opts]
+  (:head-ref-oid (fetch op opts (args/pr-view opts) schema/Pr
+                        resource/parse-one resource/pr-fields [:head-ref-oid])))
+
+(defn- check-head!
+  "Throw `:conflict` unless the head of the pull request is `expected`."
+  [op opts expected moment]
+  (let [actual (head-oid op opts)]
+    (when (not= expected actual)
+      (throw (error/error op :conflict
+                          (str "The head of the pull request " moment " is " actual
+                               ", not " expected)
+                          {})))))
+
 (defn pr-checks
   "List the checks of the latest commit of a pull request.
 
   - `:number` (required)
   - `:repo` as in `issue-list`
   - `:required?` only the checks that are required to merge
+  - `:head-oid` full id of the commit that the checks must belong to. The head is
+    read before and after the checks, and another head throws `:conflict`.
+    Give it when the checks decide a merge or a review of that commit.
 
   Returns a vector of maps with `:name`, `:workflow`, `:event`, `:bucket`,
   `:state`, `:description`, `:url`, `:started-at` and `:completed-at`. `:bucket`
-  is `:pass`, `:fail`, `:pending`, `:skipping` or `:cancel`. The vector is empty
-  when there are no checks. Failed checks are data, not an error."
+  is `:pass`, `:fail`, `:pending`, `:skipping` or `:cancel`. Failed checks are
+  data, not an error.
+
+  The vector is empty when there are no checks, or with `:required?` when no
+  check is required. An empty vector does not mean that the checks passed."
   {:malli/schema [:=> [:cat schema/PrChecksOptions] schema/Checks]}
   [opts]
   (error/check-options! :pr-checks schema/PrChecksOptions opts)
+  (when-let [expected (:head-oid opts)]
+    (check-head! :pr-checks opts expected "before reading the checks"))
   (let [fields (keys resource/check-fields)
         args (conj (args/pr-checks opts)
                    (resource/json-flag resource/check-fields fields))
         {:keys [exit out err] :as result}
-        (process/run :pr-checks (assoc (common opts) :args args))]
-    (cond
-      ;; gh can exit with a failure status because of the state of the checks.
-      (or (zero? exit) (parse/json out))
-      (parsed :pr-checks result schema/Checks
-              (resource/parse-many resource/check-fields fields out))
+        (process/run :pr-checks (assoc (common opts) :args args))
+        checks (cond
+                 (or (zero? exit) (checks-result? result))
+                 (parsed :pr-checks result schema/Checks
+                         (resource/parse-many resource/check-fields fields out))
 
-      (re-find #"^no (?:required )?checks reported" err) []
-      :else (throw (error/command-error :pr-checks result)))))
+                 (re-find #"^no (?:required )?checks reported" err) []
+                 :else (throw (error/command-error :pr-checks result)))]
+    (when-let [expected (:head-oid opts)]
+      (check-head! :pr-checks opts expected "after reading the checks"))
+    checks))
 
 (def ^:private repo-list-fields
   [:name-with-owner :description :visibility :archived? :fork? :primary-language

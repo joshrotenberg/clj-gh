@@ -92,7 +92,14 @@ Changes end in `!` and always need `:repo`:
 ;; => [{:name "build" :workflow "CI" :bucket :pass :state :success ...} ...]
 ```
 
-Failed checks are part of the result, not an error. `issue-comments` also reads
+Failed checks are part of the result, not an error. An empty vector means that
+there are no checks, not that they passed. With `:head-oid`, `pr-checks` reads the
+head before and after the checks and throws `:conflict` when it is another commit:
+
+```clojure
+(gh/pr-checks {:repo "me/app" :number 13 :required? true
+               :head-oid "9fceb02d0ae598e95dc970b74767f19372d61af8"})
+``` `issue-comments` also reads
 the conversation of a pull request, and `issue-comment!` adds to it.
 
 ```clojure

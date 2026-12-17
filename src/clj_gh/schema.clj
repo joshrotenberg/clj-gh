@@ -429,11 +429,17 @@
 
 (def PrFiles [:vector PrFile])
 
+(def CommitOid
+  "A full commit id."
+  [:re {:error/message "must be a full commit id in lower case"}
+   "^[0-9a-f]{40}(?:[0-9a-f]{24})?\\z"])
+
 (def PrChecksOptions
   (options
    [:repo {:optional true} Repo]
    [:number ItemNumber]
-   [:required? {:optional true} :boolean]))
+   [:required? {:optional true} :boolean]
+   [:head-oid {:optional true} CommitOid]))
 
 (def Check
   [:map
@@ -806,11 +812,6 @@
    [:repo Repo]
    [:number ItemNumber]
    [:undo? {:optional true} :boolean]))
-
-(def CommitOid
-  "A full commit id."
-  [:re {:error/message "must be a full commit id in lower case"}
-   "^[0-9a-f]{40}(?:[0-9a-f]{24})?\\z"])
 
 (def PrReviewOptions
   "`:body` is required, except for `:approve`."
