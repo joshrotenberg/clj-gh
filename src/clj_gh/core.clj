@@ -24,7 +24,8 @@
             [clj-gh.impl.redact :as redact]
             [clj-gh.impl.resource :as resource]
             [clj-gh.schema :as schema]
-            [clojure.string :as str]))
+            [clojure.string :as str]
+            [clojure.walk :as walk]))
 
 (defn- common [opts]
   (select-keys opts [:cwd :env :program :timeout-ms]))
@@ -208,15 +209,15 @@
 (defn- page-error
   "The error for a page of `graphql-pages` that has errors. gh exits with a
   failure status then, so this is a second line of defense."
-  [op result pages]
-  (when-let [page (first (filter #(seq (get % "errors")) pages))]
+  [op result clean]
+  (when-let [page (first (filter #(seq (get % "errors")) clean))]
     (let [first-error (first (get page "errors"))
           message (or (when (map? first-error) (get first-error "message"))
                       "GraphQL error")]
       (error/error op (error/classify {:exit 0 :err ""
                                        :response {:status 200 :body page}})
                    (str message)
-                   (-> result (dissoc :out) (assoc :pages pages))))))
+                   (-> result (dissoc :out) (assoc :pages clean))))))
 
 (defn- incomplete-error
   "The error when gh stopped before the last page. gh stops without an error
@@ -255,12 +256,16 @@
     (reject-query! :graphql-pages "must declare $endCursor: String, use it as after, and select pageInfo {hasNextPage endCursor}"))
   (let [result (apply gh :graphql-pages opts (args/graphql-pages opts))
         pages (:value (parse/json (:out result)))
-        pages (when (and (vector? pages) (seq pages) (every? map? pages)) pages)]
-    (some-> pages (->> (page-error :graphql-pages result)) throw)
+        pages (when (and (vector? pages) (seq pages) (every? map? pages)) pages)
+        ;; Error data gets the responses without credentials.
+        clean (delay (walk/postwalk #(cond->> % (string? %) (redact/redact (:secrets result)))
+                                    pages))]
+    (when pages
+      (some-> (page-error :graphql-pages result @clean) throw))
     (let [data (parsed :graphql-pages result schema/GraphqlPages
                        (when (and pages (every? #(map? (get % "data")) pages))
                          (mapv #(get % "data") pages)))]
-      (some-> (incomplete-error :graphql-pages result pages
+      (some-> (incomplete-error :graphql-pages result @clean
                                 (parse/page-infos (:out result)))
               throw)
       data)))

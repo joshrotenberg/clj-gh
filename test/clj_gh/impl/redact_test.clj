@@ -42,6 +42,16 @@
                                  "--header=X-Short: abc"
                                  "x-api-key: not-a-header-argument"]))))
 
+(deftest every-form-of-the-header-flag
+  (is (= ["s3cretvalue123"]
+         (redact/header-secrets ["api" "-H=X-Api-Key: s3cretvalue123"])
+         (redact/header-secrets ["api" "-iH" "X-Api-Key: s3cretvalue123" "user"])
+         (redact/header-secrets ["api" "-iHX-Api-Key: s3cretvalue123"])
+         (redact/header-secrets ["api" "--header" "X-Api-Key: s3cretvalue123"])))
+  (is (= ["api" "-H=X-Api-Key: REDACTED" "-iH" "X-Key: REDACTED" "-XPATCH" "-f" "a: b"]
+         (redact/redact-args [] ["api" "-H=X-Api-Key: k" "-iH" "X-Key: v" "-XPATCH"
+                                 "-f" "a: b"]))))
+
 (deftest redact-args
   (is (= ["api" "--header=X-Api-Key: REDACTED" "-H" "Authorization: REDACTED"
           "--header" "x-short: REDACTED" "--header=Accept: text/plain"

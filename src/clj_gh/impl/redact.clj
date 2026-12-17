@@ -28,27 +28,36 @@
   "Request headers whose values are kept. Any other header can hold a credential."
   #{"accept" "content-type" "x-github-api-version"})
 
+(def ^:private header-flag
+  ;; `--header=V`, or `-H` alone, attached, with `=`, or after the boolean `-i`.
+  #"(?s)(--header=|-i*H=?)(.*)")
+
 (defn- header
-  "The `[name value]` of a header argument, `--header=N: V`, or nil."
-  [arg]
-  (when-let [[_ name value] (re-matches #"(?s)(?:--header=|-H)?([!#$%&'*+.^_`|~0-9A-Za-z-]+):\s*(.*)" arg)]
+  "The `[name value]` of the text of a header, `N: V`, or nil."
+  [text]
+  (when-let [[_ name value] (re-matches #"(?s)([!#$%&'*+.^_`|~0-9A-Za-z-]+):\s*(.*)" text)]
     [name value]))
 
 (defn- header-values
-  "Indexes of `args` that are header values: `--header=N: V` itself, or the
-  argument after `-H` or `--header`."
+  "The arguments that hold a header, as `[index prefix]`. The text of the header
+  follows `prefix` in that argument. A flag without its value names the next
+  argument, with an empty prefix."
   [args]
   (keep-indexed
    (fn [i arg]
-     (cond
-       (str/starts-with? arg "--header=") i
-       (and (pos? i) (#{"-H" "--header"} (nth args (dec i)))) i
-       (and (str/starts-with? arg "-H") (< 2 (count arg))) i))
+     (let [previous (when (pos? i) (nth args (dec i)))
+           [_ flag text] (re-matches header-flag arg)]
+       (cond
+         (and previous (or (= "--header" previous) (re-matches #"-i*H" previous))) [i ""]
+         (and flag (seq text)) [i flag])))
    args))
 
-(defn- secret-header? [arg]
-  (when-let [[name value] (header arg)]
-    (when-not (or (contains? plain-headers (.toLowerCase ^String name Locale/ROOT)) (str/blank? value))
+(defn- secret-value
+  "The value of a header that can hold a credential, or nil."
+  [text]
+  (when-let [[name value] (header text)]
+    (when-not (or (contains? plain-headers (.toLowerCase ^String name Locale/ROOT))
+                  (str/blank? value))
       value)))
 
 (defn header-secrets
@@ -56,7 +65,7 @@
   secrets for `redact`. Short values are ignored, as in `secrets`."
   [args]
   (->> (header-values args)
-       (keep #(secret-header? (nth args %)))
+       (keep (fn [[i prefix]] (secret-value (subs (nth args i) (count prefix)))))
        (filter #(<= 8 (count %)))
        distinct
        vec))
@@ -65,14 +74,15 @@
   "`args` with `redact` applied to each, and the values of request headers other
   than `plain-headers` replaced, whatever their length."
   [secrets args]
-  (let [headers (set (header-values args))]
+  (let [headers (into {} (header-values args))]
     (vec (map-indexed
           (fn [i arg]
-            (let [arg (redact secrets arg)]
-              (if (and (headers i) (secret-header? arg))
-                (let [[_ prefix] (re-matches #"(?s)(.*?:\s*).*" arg)]
-                  (str prefix "REDACTED"))
-                arg)))
+            (let [prefix (headers i)
+                  text (when prefix (subs arg (count prefix)))]
+              (if (and text (secret-value text))
+                (let [[_ name] (re-matches #"(?s)(.*?:\s*).*" text)]
+                  (str prefix name "REDACTED"))
+                (redact secrets arg))))
           args))))
 
 (defn- words [args]

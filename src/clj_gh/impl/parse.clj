@@ -70,7 +70,7 @@
       (catch Exception _ nil))))
 
 (def ^:private json-token
-  #"\"(?:[^\"\\]|\\.)*\"|[\[\]{}]|true|false|null|-?[0-9][0-9.eE+-]*")
+  #"\"[^\"\\]*+(?:\\.[^\"\\]*+)*+\"|[\[\]{}]|true|false|null|-?[0-9][0-9.eE+-]*")
 
 (defn page-infos
   "For each page of `gh api graphql --paginate --slurp` output, what gh read to

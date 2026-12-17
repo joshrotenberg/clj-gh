@@ -112,3 +112,23 @@
         (is (= :unavailable
                (:kind (failure #(gh/graphql-pages {:program (fake/program dir)
                                                    :query paged})))))))))
+
+(deftest graphql-pages-errors-have-no-credentials
+  (let [canary "c4nary-token-value"
+        pages [(assoc-in (page 1 true nil) ["data" "viewer" "repositories" "nodes" 0 "name"]
+                         (str canary " ghp_echoed1 Authorization: x"))]]
+    (with-gh [dir [{:out (json/generate-string pages)}
+                   {:out (json/generate-string (assoc-in pages [0 "errors"]
+                                                         [{"message" (str "bad " canary)}]))}]]
+      (doseq [_ (range 2)]
+        (let [data (failure #(gh/graphql-pages {:program (fake/program dir) :query paged
+                                                :env {"GH_TOKEN" canary}}))]
+          (is (vector? (:pages data)))
+          (is (not (re-find #"c4nary|ghp_echoed" (pr-str data)))))))))
+
+(deftest graphql-pages-with-long-strings
+  (let [body (apply str (repeat 200000 "a\\\""))
+        pages [(assoc-in (page 1 false "c") ["data" "viewer" "repositories" "nodes" 0 "name"] body)]]
+    (with-gh [dir [{:out (json/generate-string pages)}]]
+      (is (= body (get-in (gh/graphql-pages {:program (fake/program dir) :query paged})
+                          [0 "viewer" "repositories" "nodes" 0 "name"]))))))
