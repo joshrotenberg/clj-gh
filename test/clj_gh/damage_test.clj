@@ -281,12 +281,14 @@
   (let [bad (assoc issue "number" nil "state" "hunter2")
         {:keys [error]} (replay gh/issue-list {:repo "a/b"} (output {:json [issue bad]}))]
     (is (= {:kind :parse-failed :op :issue-list
-            :problems [{:path [1 :number] :problem :invalid :expected schema/ItemNumber}
+            :problems [{:path [1 :number] :problem :invalid :expected schema/ItemNumber
+                        :message "must be an integer of at least 1"}
                        {:path [1 :state] :problem :invalid
-                        :expected [:enum :open :closed :merged]}]}
+                        :expected [:enum :open :closed :merged]
+                        :message "must be one of :open, :closed, :merged"}]}
            (update (select-keys error [:kind :op :problems]) :problems
                    (partial sort-by (comp str :path)))))
-    (is (re-find #"\[1 :number\] must match" (:message error)))
+    (is (re-find #"\[1 :number\] must be" (:message error)))
     (is (not (re-find #"hunter2" (:message error))))
     (testing "a long list does not repeat a problem for every item"
       (is (= 5 (count (:problems (:error (replay gh/issue-list {:repo "a/b"}

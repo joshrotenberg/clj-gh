@@ -9,7 +9,8 @@
 
 (def Arg
   "Text for a process argument. It cannot contain a NUL character."
-  [:re "^[^\\x00]*$"])
+  [:re {:error/message "must be text without NUL characters"}
+   "^[^\\x00]*$"])
 
 (def Cwd
   "A directory. gh runs here."
@@ -44,7 +45,8 @@
 
 (def Host
   "A GitHub host name, such as \"github.com\"."
-  [:re "^[A-Za-z0-9][A-Za-z0-9.:-]*\\z"])
+  [:re {:error/message "must be a host name, such as github.com"}
+   "^[A-Za-z0-9][A-Za-z0-9.:-]*\\z"])
 
 ;; exec
 
@@ -66,15 +68,18 @@
 (def ApiPath
   "A REST path such as \"repos/cli/cli/issues\". Query parameters have their
   own option. A full URL is not allowed."
-  [:re "^(?!-|[A-Za-z][A-Za-z0-9+.-]*://)[^\\s?#\\x00]+\\z"])
+  [:re {:error/message "must be a path such as repos/cli/cli/issues, without a host or query"}
+   "^(?!-|[A-Za-z][A-Za-z0-9+.-]*://)[^\\s?#\\x00]+\\z"])
 
 (def Query
   [:map-of [:or :string :keyword] [:or :string :keyword :int :boolean]])
 
 (def Headers
   [:map-of
-   [:re "^[A-Za-z0-9-]+\\z"]
-   [:re "^[^\\x00\\r\\n]*\\z"]])
+   [:re {:error/message "must be the name of a header"}
+    "^[A-Za-z0-9-]+\\z"]
+   [:re {:error/message "must be one line of text"}
+    "^[^\\x00\\r\\n]*\\z"]])
 
 (def api-entries
   [[:path ApiPath]
@@ -103,7 +108,8 @@
 ;; GraphQL
 
 (def VariableName
-  [:or :keyword [:re "^[_A-Za-z][_0-9A-Za-z]*\\z"]])
+  [:or :keyword [:re {:error/message "must be the name of a GraphQL variable"}
+                 "^[_A-Za-z][_0-9A-Za-z]*\\z"]])
 
 (def graphql-entries
   [[:query [:string {:min 1}]]
@@ -155,7 +161,8 @@
 
 (def Repo
   "\"owner/name\" or \"host/owner/name\"."
-  [:re "^([A-Za-z0-9][A-Za-z0-9.:-]*/)?[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+\\z"])
+  [:re {:error/message "must be owner/name or host/owner/name"}
+   "^([A-Za-z0-9][A-Za-z0-9.:-]*/)?[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+\\z"])
 
 (def ItemNumber
   "The number of an issue, pull request or milestone."
@@ -257,7 +264,8 @@
 
 (def Text
   "Text with at least one character that is not white space."
-  [:re "^[^\\x00]*[^\\x00\\s][^\\x00]*\\z"])
+  [:re {:error/message "must be text that is not blank"}
+   "^[^\\x00]*[^\\x00\\s][^\\x00]*\\z"])
 
 (def Names [:vector {:min 1} Text])
 
@@ -451,7 +459,8 @@
 
 (def RepoListOptions
   (options
-   [:owner {:optional true} [:re "^[A-Za-z0-9_][A-Za-z0-9_-]*\\z"]]
+   [:owner {:optional true} [:re {:error/message "must be the login of a user or organization"}
+                             "^[A-Za-z0-9_][A-Za-z0-9_-]*\\z"]]
    [:visibility {:optional true} [:enum :public :private :internal]]
    [:archived? {:optional true} :boolean]
    [:fork? {:optional true} :boolean]
@@ -579,7 +588,8 @@
 
 (def Selector
   "A name that gh takes as an argument without a flag."
-  [:re "^[^\\x00-][^\\x00]*\\z"])
+  [:re {:error/message "must be text that is not empty and does not start with a dash"}
+   "^[^\\x00-][^\\x00]*\\z"])
 
 (def ReleaseViewOptions
   (options
@@ -661,7 +671,8 @@
 
 (def SearchQuery
   "A GitHub search query."
-  [:re "^[^\\x00]*[^\\x00\\s][^\\x00]*\\z"])
+  [:re {:error/message "must be text that is not blank"}
+   "^[^\\x00]*[^\\x00\\s][^\\x00]*\\z"])
 
 (def SearchIssuesOptions
   (options
@@ -753,7 +764,8 @@
 
 (def Branch
   "A branch, or `owner:branch` for a branch in a fork."
-  [:re "^[^-\\x00\\s][^\\x00\\s]*\\z"])
+  [:re {:error/message "must be a branch or owner:branch"}
+   "^[^-\\x00\\s][^\\x00\\s]*\\z"])
 
 (def PrCreateOptions
   (options
@@ -791,7 +803,8 @@
 
 (def CommitOid
   "A full commit id."
-  [:re "^[0-9a-f]{40}(?:[0-9a-f]{24})?\\z"])
+  [:re {:error/message "must be a full commit id in lower case"}
+   "^[0-9a-f]{40}(?:[0-9a-f]{24})?\\z"])
 
 (def PrReviewOptions
   "`:body` is required, except for `:approve`."
@@ -826,7 +839,8 @@
 
 (def Color
   "Six hexadecimal digits without `#`."
-  [:re "^[0-9a-fA-F]{6}\\z"])
+  [:re {:error/message "must be six hexadecimal digits without #"}
+   "^[0-9a-fA-F]{6}\\z"])
 
 (def LabelCreateOptions
   (options
@@ -840,14 +854,16 @@
   and `..` can name another resource."
   (options
    [:repo Repo]
-   [:name [:and Text [:re "^(?!\\.{1,2}\\z)"]]]
+   [:name [:and Text [:re {:error/message "must not be . or .."}
+                      "^(?!\\.{1,2}\\z)"]]]
    [:new-name {:optional true} Text]
    [:color {:optional true} Color]
    [:description {:optional true} Arg]))
 
 (def TimeInput
   "An ISO 8601 time in UTC, such as \"2026-12-31T12:00:00Z\"."
-  [:re "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z\\z"])
+  [:re {:error/message "must be a time in UTC, such as 2026-12-31T12:00:00Z"}
+   "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z\\z"])
 
 (def MilestoneCreateOptions
   (options

@@ -131,6 +131,10 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
 - A contract lists the values of a field, such as `:state`, only where they are
   few and stable. A new value from GitHub is an error there. Use `:fields` to
   leave the field out, or `api`.
+- Each of the `:problems` has the field in `:path`, what is expected in `:message`,
+  and the schema in `:expected`. It does not have the value.
+- A pattern in a schema has its text in `:error/message`, which Malli also uses. A
+  test fails for a pattern without one.
 - Schemas are Malli syntax in plain data, without a dependency on Malli. Public
   functions refer to them in `:malli/schema` metadata.
 - A test goes through all public functions and compares the docstring with the
