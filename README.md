@@ -34,6 +34,28 @@ Add the library from a local checkout, in `deps.edn` or `bb.edn`:
 ;;                 :token-source "keyring"}]}
 ```
 
+### Issues
+
+```clojure
+(gh/issue-list {:repo "cli/cli" :labels ["bug"] :limit 1
+                :fields [:number :title :state :author]})
+;; => [{:number 9789
+;;      :title "`gh auth login --with-token` hangs"
+;;      :state :open
+;;      :author {:login "octocat" :name "Octo Cat" :bot? false}}]
+
+(gh/issue-view {:repo "cli/cli" :number 9789})
+
+(gh/issue-comments {:repo "cli/cli" :number 326})
+;; => [{:id "IC_..." :url "..." :author {:login "octocat"}
+;;      :author-association :none :body "..." :created-at "2020-02-12T..."} ...]
+```
+
+Without `:repo`, gh uses the repository in `:cwd`. `:fields` selects what to
+return. For GitHub's own data, use `api` or `graphql`.
+
+### Common options
+
 Every operation takes one map. These options are common to all of them:
 
 | Option | Meaning | Default |

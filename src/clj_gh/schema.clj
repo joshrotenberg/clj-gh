@@ -151,6 +151,105 @@
   [:map
    [:accounts [:vector Account]]])
 
+;; Values shared by several resources
+
+(def Repo
+  "\"owner/name\" or \"host/owner/name\"."
+  [:re "^([A-Za-z0-9][A-Za-z0-9.:-]*/)?[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+\\z"])
+
+(def ItemNumber
+  "The number of an issue, pull request or milestone."
+  [:int {:min 1}])
+
+(def Limit [:int {:min 1}])
+
+(def Time
+  "An ISO 8601 time in UTC."
+  :string)
+
+(def User
+  "`:name` and `:bot?` are present where gh reports them."
+  [:map
+   [:login :string]
+   [:name {:optional true} [:maybe :string]]
+   [:bot? {:optional true} :boolean]])
+
+(def Label
+  [:map
+   [:name :string]
+   [:description [:maybe :string]]
+   [:color :string]])
+
+(def Milestone
+  [:map
+   [:number ItemNumber]
+   [:title :string]
+   [:description [:maybe :string]]
+   [:due-on [:maybe Time]]])
+
+(def Comment
+  [:map
+   [:id :string]
+   [:url :string]
+   [:author [:maybe User]]
+   [:author-association [:maybe :keyword]]
+   [:body :string]
+   [:created-at Time]])
+
+;; Issues
+
+(def IssueField
+  [:enum :assignees :author :body :closed-at :comments :created-at :id :labels
+   :milestone :number :pinned? :state :state-reason :title :updated-at :url])
+
+(def IssueListOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:state {:optional true} [:enum :open :closed :all]]
+   [:labels {:optional true} [:vector {:min 1} [:and Arg [:string {:min 1}]]]]
+   [:assignee {:optional true} Arg]
+   [:author {:optional true} Arg]
+   [:mention {:optional true} Arg]
+   [:milestone {:optional true} [:or ItemNumber Arg]]
+   [:search {:optional true} Arg]
+   [:limit {:optional true} Limit]
+   [:fields {:optional true} [:vector {:min 1} IssueField]]))
+
+(def IssueViewOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:number ItemNumber]
+   [:fields {:optional true} [:vector {:min 1} IssueField]]))
+
+(def Issue
+  "Holds the requested fields."
+  [:map {:closed true}
+   [:assignees {:optional true} [:vector User]]
+   [:author {:optional true} [:maybe User]]
+   [:body {:optional true} :string]
+   [:closed-at {:optional true} [:maybe Time]]
+   [:comments {:optional true} [:vector Comment]]
+   [:created-at {:optional true} Time]
+   [:id {:optional true} :string]
+   [:labels {:optional true} [:vector Label]]
+   [:milestone {:optional true} [:maybe Milestone]]
+   [:number {:optional true} ItemNumber]
+   [:pinned? {:optional true} :boolean]
+   [:state {:optional true} [:enum :open :closed :merged]]
+   [:state-reason {:optional true} [:maybe :keyword]]
+   [:title {:optional true} :string]
+   [:updated-at {:optional true} Time]
+   [:url {:optional true} :string]])
+
+(def Issues [:vector Issue])
+
+(def IssueCommentsOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:number ItemNumber]))
+
+(def Comments [:vector Comment])
+
 ;; Errors
 
 (def ErrorKind

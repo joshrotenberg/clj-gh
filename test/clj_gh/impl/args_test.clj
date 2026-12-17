@@ -44,3 +44,16 @@
     ["api" "--method=GET" "--header=Accept: t" "--hostname=h" "a?b=-x"]
     {:path "a" :method :patch :body nil} ["api" "--method=PATCH" "--input=-" "a"])
   (is (= ["api" "--method=DELETE" "a"] (args/api {:path "a" :method :delete}))))
+
+(deftest issue-list
+  (are [opts expected] (= (into ["issue" "list"] expected) (args/issue-list opts))
+    {} []
+    {:repo "a/b" :state :all :limit 5} ["--repo=a/b" "--state=all" "--limit=5"]
+    {:labels ["help wanted" "a,b" "say \"hi\""]}
+    ["--label=\"help wanted\"" "--label=\"a,b\"" "--label=\"say \"\"hi\"\"\""]
+    {:assignee "@me" :author "-x" :mention "m" :milestone 3 :search "a --web"}
+    ["--assignee=@me" "--author=-x" "--mention=m" "--milestone=3" "--search=a --web"]))
+
+(deftest issue-view
+  (is (= ["issue" "view" "7" "--repo=h.example/a/b"]
+         (args/issue-view {:number 7 :repo "h.example/a/b"}))))

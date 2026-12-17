@@ -62,3 +62,28 @@
        (contains? opts :body) (conj "--input=-"))
       (conj (cond-> path
               (seq query) (str "?" (query-string query))))))
+
+(defn- list-value
+  "Quote a value for a flag that gh splits at commas."
+  [s]
+  (str "\"" (str/replace s "\"" "\"\"") "\""))
+
+(defn- repo-flag [{:keys [repo]}]
+  (when repo [(str "--repo=" repo)]))
+
+(defn issue-list [{:keys [state labels assignee author mention milestone search limit]
+                   :as opts}]
+  (-> ["issue" "list"]
+      (into (repo-flag opts))
+      (cond-> state (conj (str "--state=" (name state))))
+      (into (map #(str "--label=" (list-value %))) labels)
+      (cond->
+       assignee (conj (str "--assignee=" assignee))
+       author (conj (str "--author=" author))
+       mention (conj (str "--mention=" mention))
+       milestone (conj (str "--milestone=" milestone))
+       search (conj (str "--search=" search))
+       limit (conj (str "--limit=" limit)))))
+
+(defn issue-view [{:keys [number] :as opts}]
+  (-> ["issue" "view" (str number)] (into (repo-flag opts))))

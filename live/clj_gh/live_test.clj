@@ -2,7 +2,7 @@
   "Opt-in checks against GitHub with the user's gh login. Read only."
   (:require [clj-gh.core :as gh]
             [clj-gh.schema :as schema]
-            [clojure.test :refer [deftest is]]
+            [clojure.test :refer [deftest is testing]]
             [malli.core :as m]))
 
 (deftest auth-status
@@ -32,6 +32,20 @@
                 :timeout-ms 60000})]
     (is (< 1 (count pages)))
     (is (m/validate schema/GraphqlPages pages))))
+
+(deftest issues
+  (let [opts {:repo "cli/cli" :timeout-ms 60000}
+        issues (gh/issue-list (assoc opts :state :all :labels ["help wanted" "bug"] :limit 2))
+        number (:number (first issues))]
+    (is (= 2 (count issues)))
+    (is (m/validate schema/Issues issues))
+    (is (m/validate schema/Issue
+                    (gh/issue-view (assoc opts :number number
+                                          :fields (vec (rest schema/IssueField))))))
+    (testing "comments on more than one page"
+      (let [comments (gh/issue-comments (assoc opts :number 326))]
+        (is (< 100 (count comments)))
+        (is (m/validate schema/Comments comments))))))
 
 (deftest missing-repository
   (let [data (try (gh/api {:path "repos/cli/no-such-repository-clj-gh"

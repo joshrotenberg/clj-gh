@@ -17,6 +17,7 @@
             [clj-gh.impl.parse :as parse]
             [clj-gh.impl.process :as process]
             [clj-gh.impl.redact :as redact]
+            [clj-gh.impl.resource :as resource]
             [clj-gh.schema :as schema]))
 
 (defn- common [opts]
@@ -220,3 +221,67 @@
             (partial mapv (fn [account]
                             (update account :error
                                     #(some->> % (redact/redact (:secrets result)))))))))
+
+(defn- fetch
+  "Run a gh command with `--json` and normalize its output with `parse`, which is
+  `resource/parse-one` or `resource/parse-many`."
+  [op opts args parse table fields]
+  (let [result (apply gh op opts (conj args (resource/json-flag table fields)))]
+    (parsed op result (parse table fields (:out result)))))
+
+(def ^:private issue-list-fields
+  [:number :title :state :state-reason :author :labels :assignees :milestone
+   :created-at :updated-at :closed-at :url])
+
+(defn issue-list
+  "List the issues of a repository, newest first.
+
+  - `:repo` `\"owner/name\"` or `\"host/owner/name\"` (default: the repository in
+    `:cwd`)
+  - `:state` `:open`, `:closed` or `:all` (default: gh's, which is open)
+  - `:labels` vector of names. An issue must have all of them.
+  - `:assignee`, `:author`, `:mention` logins. `\"@me\"` is the current user.
+  - `:milestone` number or title
+  - `:search` GitHub search query
+  - `:limit` maximum number of issues (default: gh's, which is 30). When the
+    result has this many issues, there can be more.
+  - `:fields` vector of fields to return
+
+  Returns a vector of maps with the requested fields. The default is every field
+  except `:body`, `:comments`, `:id` and `:pinned?`."
+  {:malli/schema [:=> [:cat schema/IssueListOptions] schema/Issues]}
+  [{:keys [fields] :or {fields issue-list-fields} :as opts}]
+  (error/check-options! :issue-list schema/IssueListOptions opts)
+  (fetch :issue-list opts (args/issue-list opts)
+         resource/parse-many resource/issue-fields fields))
+
+(defn issue-view
+  "Read one issue.
+
+  - `:number` (required)
+  - `:repo` as in `issue-list`
+  - `:fields` vector of fields to return (default: those of `issue-list` and
+    `:body`)
+
+  Throws `:not-found` when there is no such issue. GitHub numbers issues and pull
+  requests together, and gh also answers for the number of a pull request. Its
+  `:url` contains `/pull/`."
+  {:malli/schema [:=> [:cat schema/IssueViewOptions] schema/Issue]}
+  [{:keys [fields] :or {fields (conj issue-list-fields :body)} :as opts}]
+  (error/check-options! :issue-view schema/IssueViewOptions opts)
+  (fetch :issue-view opts (args/issue-view opts)
+         resource/parse-one resource/issue-fields fields))
+
+(defn issue-comments
+  "Read all comments of an issue or pull request, oldest first.
+
+  - `:number` (required)
+  - `:repo` as in `issue-list`
+
+  Returns a vector of maps with `:id`, `:url`, `:author`, `:author-association`,
+  `:body` and `:created-at`. `:author` is nil when the account is gone."
+  {:malli/schema [:=> [:cat schema/IssueCommentsOptions] schema/Comments]}
+  [opts]
+  (error/check-options! :issue-comments schema/IssueCommentsOptions opts)
+  (:comments (fetch :issue-comments opts (args/issue-view opts)
+                    resource/parse-one resource/issue-fields [:comments])))

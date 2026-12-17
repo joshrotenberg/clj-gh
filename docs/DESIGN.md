@@ -48,6 +48,23 @@ text as keys, and keywords made from those do not survive a round trip through
 EDN. Normalized results use keywords, so the type of the keys tells the two
 apart.
 
+## Normalized resources
+
+Operations such as `issue-list` use gh's `--json` flag and convert the result.
+
+- Field names are gh's names in kebab case. Boolean fields drop `is` and end in
+  `?`, so `isPinned` is `:pinned?`.
+- Fixed values such as `NOT_PLANNED` become keywords such as `:not-planned`.
+  Names that people choose, such as labels, stay strings.
+- gh prints an empty string for some missing values. The result has nil.
+- `:fields` decides the keys of the result. A field that was not requested is
+  absent, and one that GitHub has no value for is nil.
+- A result never has fewer fields than requested. Missing JSON is a
+  `:parse-failed` error.
+- Defaults that limit a result, such as 30 items, are gh's own.
+- A table in `impl/resource.clj` defines the fields of each resource. A test
+  compares it with the schema.
+
 ## REST
 
 - `api` can only send GET. `api!` sends the other methods, and the method is

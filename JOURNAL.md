@@ -4,8 +4,8 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Inspection: repositories, issues and comments, pull requests and reviews, diffs and changed files,
-   checks and workflow runs, labels, milestones, releases, search.
+1. Inspection: pull requests and reviews, diffs and changed files, checks and
+   workflow runs, repositories, labels, milestones, releases, search.
 2. Mutations: issues, comments, labels, assignments, pull requests, reviews,
    merges, milestones, releases, workflow dispatch.
 3. Contract review: generative tests for parsers and output contracts,
@@ -15,6 +15,25 @@ Newest interval first. The remaining work list is at the top.
 
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 4: issues (2026-12-16)
+
+- Library: clj-gh
+- Objective: the first normalized resource, and the naming rules for the others.
+- Acceptance: requested fields only. Missing values, empty results and missing
+  issues are distinct. Label names with commas and quotes work. All comments are
+  returned.
+- Implemented: `issue-list`, `issue-view`, `issue-comments`, and the field
+  tables in `impl/resource.clj`.
+- Verification: `bb ci` passes on both runtimes. 38 tests with 391 assertions.
+  `bb live-test` passes (5 tests, read only), with 113 comments read from one
+  issue.
+- Open problems: `issue-view` also answers for a pull request number, as gh
+  does. A list does not say whether it was cut off at the limit. gh writes a bot
+  as `app/name` in some places and `name` in others.
+- Decisions: see the section on normalized resources in `docs/DESIGN.md`.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: show, branches and tags in clj-git. Then pull requests here.
 
 ## Interval 3: GraphQL API (2026-12-16)
 

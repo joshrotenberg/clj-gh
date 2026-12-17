@@ -80,7 +80,7 @@
   [{:keys [err exit]}]
   (if-let [line (first (remove #(or (str/blank? %) (str/starts-with? % "hint:"))
                                (str/split-lines err)))]
-    (str/replace line #"^gh: " "")
+    (str/replace line #"^(?:gh|GraphQL): " "")
     (str "gh exited with status " exit)))
 
 (defn command-error
