@@ -13,6 +13,22 @@ Newest interval first. The remaining work list is at the top.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
 
+## Interval 15: README examples (2026-12-17)
+
+- Library: both
+- Objective: an example in the README that a reader copies is accepted.
+- Acceptance: a test reads every call in the README and checks that the function
+  exists and that the options match its contract. Every public function is in the
+  README, and links to files have a target.
+- Implemented: `readme_test.clj`, and the README changes that it asked for.
+- Found: the examples of `pr-review!` and `pr-merge!` had shortened commit ids,
+  which the library refuses. Seven functions were not in the README.
+- Verification: `bb ci` passes on both runtimes. 88 tests with 2295 assertions.
+- Open problems: the results after `;; =>` are not checked, and neither are rules
+  between options.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: review of docstrings and error messages.
+
 ## Interval 14: both libraries together (2026-12-17)
 
 - Library: both

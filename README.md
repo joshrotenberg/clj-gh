@@ -68,6 +68,7 @@ Changes end in `!` and always need `:repo`:
 (gh/comment-edit! {:repo "me/app" :comment-id 345 :body "Fixed in v1.0.1."})
 (gh/issue-close! {:repo "me/app" :number 12 :reason :completed})
 ;; => {:changed? true}
+(gh/issue-reopen! {:repo "me/app" :number 12})
 ```
 
 ### Pull requests
@@ -99,15 +100,21 @@ the conversation of a pull request, and `issue-comment!` adds to it.
 (gh/pr-ready! {:repo "me/app" :number 13})
 ;; => {:changed? true}
 
-(gh/pr-review! {:repo "me/app" :number 13 :event :approve :commit-oid "4b825dc..."})
-;; => {:database-id 80 :state :approved :commit-oid "4b825dc..." ...}
+(gh/pr-review! {:repo "me/app" :number 13 :event :approve
+                :commit-oid "9fceb02d0ae598e95dc970b74767f19372d61af8"})
+;; => {:database-id 80 :state :approved :commit-oid "9fceb02..." ...}
 
-(gh/pr-merge! {:repo "me/app" :number 13 :method :squash :head-oid "4b825dc..."})
+(gh/pr-merge! {:repo "me/app" :number 13 :method :squash
+               :head-oid "9fceb02d0ae598e95dc970b74767f19372d61af8"})
 ;; => {:oid "..."}
+
+(gh/pr-close! {:repo "me/app" :number 13})   ; without merging
+(gh/pr-reopen! {:repo "me/app" :number 13})
 ```
 
 `pr-create!` does not push: the branch has to be on GitHub. `pr-merge!` merges now
-or throws `:conflict`. With `:head-oid` it refuses a commit that you did not see.
+or throws `:conflict`. With `:head-oid` it refuses a commit that you did not see. Both
+ids are full ids, such as `:head-ref-oid` of `pr-view`.
 
 ### Repositories, workflow runs and releases
 
@@ -152,6 +159,15 @@ Without `:target`, `release-create!` needs a tag that is on GitHub.
 ;;     :items [{:repo "cli/cli" :number 9789 :pull-request? false :state :open ...} ...]}
 
 (gh/search-repos {:query "topic:babashka" :sort :stars :limit 10})
+```
+
+```clojure
+(gh/label-create! {:repo "me/app" :name "bug" :color "d73a4a"})
+(gh/label-edit! {:repo "me/app" :name "bug" :new-name "defect"})
+
+(gh/milestone-create! {:repo "me/app" :title "v1" :due-on "2026-12-31T12:00:00Z"})
+;; => {:number 3 :title "v1" :state :open ...}
+(gh/milestone-edit! {:repo "me/app" :number 3 :state :closed})
 ```
 
 `search-issues` also finds pull requests. For code and commits, use `api` with
