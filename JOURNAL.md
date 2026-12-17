@@ -4,7 +4,7 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Inspection: REST and GraphQL invocation with pagination, repositories,
+1. Inspection: GraphQL invocation with pagination, repositories,
    issues and comments, pull requests and reviews, diffs and changed files,
    checks and workflow runs, labels, milestones, releases, search.
 2. Mutations: issues, comments, labels, assignments, pull requests, reviews,
@@ -16,6 +16,27 @@ Newest interval first. The remaining work list is at the top.
 
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 2: REST API (2026-12-16)
+
+- Library: clj-gh
+- Objective: a general REST call, as the base for operations that gh has no
+  JSON command for.
+- Acceptance: status, headers and body as data. Reads cannot send another
+  method. Values cannot become flags, headers or query parameters. Errors carry
+  GitHub's response without credentials. A failed mutation is sent once.
+- Implemented: `api`, `api!`, `api-pages`.
+- Fixed: NUL characters in arguments were reported as a missing program. A `$`
+  in a host pattern accepted a trailing newline. JSON arrays were parsed lazily,
+  so malformed output could throw outside the parser. Hints that gh prints on
+  stderr could replace the reason in an error message.
+- Verification: `bb ci` passes on both runtimes. 24 tests with 224 assertions.
+  `bb live-test` passes (3 tests, read only). `api!` was only tested with the
+  fake gh.
+- Open problems: `api-pages` has no page limit, because gh has none.
+- Decisions: native data has string keys. See `docs/DESIGN.md`.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: current branch, revisions and log in clj-git. Then GraphQL here.
 
 ## Interval 1: foundation (2026-12-16)
 

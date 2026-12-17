@@ -58,16 +58,24 @@
 (defn summary
   "The line of gh output that best describes a failure."
   [{:keys [err exit]}]
-  (if-let [line (first (remove str/blank? (str/split-lines err)))]
+  (if-let [line (first (remove #(or (str/blank? %) (str/starts-with? % "hint:"))
+                               (str/split-lines err)))]
     (str/replace line #"^gh: " "")
     (str "gh exited with status " exit)))
 
 (defn command-error
-  "The exception for a gh command that exited with a failure status."
-  [op {:keys [err] :as result}]
-  (let [status (http-status err)]
-    (error op (classify result) (summary result)
-           (cond-> result status (assoc :http-status status)))))
+  "The exception for a gh command that exited with a failure status.
+
+  `parse-response` gets the output after redaction. Its result, if any, is
+  `:response` and replaces `:out`."
+  ([op result] (command-error op result (constantly nil)))
+  ([op {:keys [out err secrets] :as result} parse-response]
+   (let [response (parse-response (redact/redact secrets out))
+         status (or (http-status err) (:status response))]
+     (error op (classify result) (summary result)
+            (cond-> result
+              status (assoc :http-status status)
+              response (-> (dissoc :out) (assoc :response response)))))))
 
 (defn check-options!
   "Throw `:invalid-options` unless `opts` matches `schema`."

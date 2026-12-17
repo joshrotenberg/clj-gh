@@ -18,9 +18,11 @@ This runs every check. The parts are `bb fmt-check`, `bb lint`, `bb test`
 | `src/clj_gh/impl/process.clj` | Process execution |
 | `src/clj_gh/impl/error.clj` | Error construction and classification |
 | `src/clj_gh/impl/check.clj` | Option checking |
+| `src/clj_gh/impl/args.clj` | Pure argument construction |
 | `src/clj_gh/impl/parse.clj` | Pure parsers |
 | `src/clj_gh/impl/redact.clj` | Credential removal |
 | `test/clj_gh/fake.clj` | Stand-in for the gh executable |
+| `test/clj_gh/contract.clj` | Assertions for results and errors |
 | `live/clj_gh/live_test.clj` | Opt-in checks against GitHub |
 
 ## Tests

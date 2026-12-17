@@ -10,8 +10,35 @@
   [s]
   (when-not (str/blank? s)
     (try
-      {:value (json/parse-string s)}
+      ;; The strict parser, because the other one reads arrays lazily and would
+      ;; throw after this function returned.
+      {:value (json/parse-string-strict s)}
       (catch Exception _ nil))))
+
+(defn- headers [lines]
+  (into {}
+        (keep #(when-let [[_ k v] (re-matches #"([^:]+):\s*(.*)" %)]
+                 [(str/lower-case k) v]))
+        lines))
+
+(defn response
+  "Parse `gh api --include` output. A body with a JSON content type is parsed,
+  any other body is a string, and an empty body is nil."
+  [out]
+  (when-let [end (str/index-of out "\r\n\r\n")]
+    (let [[status-line & header-lines] (str/split (subs out 0 end) #"\r?\n")
+          body (subs out (+ end 4))
+          headers (headers header-lines)
+          json? (re-find #"^application/json\b" (get headers "content-type" ""))
+          parsed (cond
+                   (= "" body) {:value nil}
+                   json? (json body)
+                   :else {:value body})]
+      (when-let [[_ status] (re-find #"^HTTP/\S+ (\d{3})" status-line)]
+        (when parsed
+          {:status (parse-long status)
+           :headers headers
+           :body (:value parsed)})))))
 
 (defn- non-blank [s]
   (when-not (str/blank? s) s))

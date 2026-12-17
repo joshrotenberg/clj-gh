@@ -1,6 +1,6 @@
 (ns clj-gh.impl.parse-test
   (:require [clj-gh.impl.parse :as parse]
-            [clojure.test :refer [are deftest is]]))
+            [clojure.test :refer [are deftest is testing]]))
 
 (deftest json
   (are [in out] (= out (parse/json in))
@@ -10,6 +10,28 @@
     "" nil
     "{\"a\":" nil
     "no" nil))
+
+(deftest json-arrays-are-not-lazy
+  (is (vector? (:value (parse/json "[1]"))))
+  (is (nil? (parse/json "[1, 2"))))
+
+(deftest response
+  (let [parse #(parse/response (str "HTTP/2.0 200 OK\n" %1 "\r\n\r\n" %2))
+        json "Content-Type: application/json; charset=utf-8"]
+    (is (= {:status 200 :headers {"content-type" "application/json; charset=utf-8"
+                                  "link" "<https://x/?a=b>; rel=\"next\""}
+            :body {"a" 1}}
+           (parse (str json "\r\nLink: <https://x/?a=b>; rel=\"next\"") "{\"a\":1}")))
+    (testing "raw content is text, even when it holds JSON"
+      (is (= "{\"a\":1}\r\n\r\n"
+             (:body (parse "Content-Type: application/vnd.github.raw+json; charset=utf-8"
+                           "{\"a\":1}\r\n\r\n")))))
+    (is (= {:status 200 :headers {"x" ""} :body nil} (parse "X: " "")))
+    (testing "unexpected output"
+      (is (nil? (parse json "{\"a\":")))
+      (is (nil? (parse/response "")))
+      (is (nil? (parse/response "{}")))
+      (is (nil? (parse/response "garbage\r\n\r\n{}"))))))
 
 (deftest auth-status
   (is (= {:accounts []} (parse/auth-status "{\"hosts\":{}}")))

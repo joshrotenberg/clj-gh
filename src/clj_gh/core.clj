@@ -11,7 +11,9 @@
   - `:env` map of environment variables to add
   - `:program` gh executable (default: \"gh\")
   - `:timeout-ms` stop gh after this long (default: no limit)"
-  (:require [clj-gh.impl.error :as error]
+  (:require [cheshire.core :as json]
+            [clj-gh.impl.args :as args]
+            [clj-gh.impl.error :as error]
             [clj-gh.impl.parse :as parse]
             [clj-gh.impl.process :as process]
             [clj-gh.impl.redact :as redact]
@@ -58,6 +60,70 @@
       (redact/auth-command? args)
       (-> (update :out #(redact/redact secrets %))
           (update :err #(redact/redact secrets %))))))
+
+(defn- encode-body [op body]
+  (try
+    (json/generate-string body)
+    (catch Exception _
+      ;; The cause is dropped, because its message can contain the value.
+      (throw (error/error op :invalid-options
+                          "Invalid options: [:body] must be JSON data"
+                          {:problems [{:path [:body] :problem :invalid
+                                       :expected :json}]})))))
+
+(defn- api* [op opts]
+  (let [args (into (args/api opts) ["--include"])
+        result (process/run-ok
+                op (cond-> (assoc (common opts)
+                                  :args args
+                                  :parse-response parse/response)
+                     (contains? opts :body)
+                     (assoc :in (encode-body op (:body opts)))))]
+    (parsed op result (parse/response (:out result)))))
+
+(defn api
+  "Read from the GitHub REST API with a GET request.
+
+  - `:path` such as \"repos/cli/cli/issues\" (required). gh replaces `{owner}`,
+    `{repo}` and `{branch}` from the repository in `:cwd`.
+  - `:query` map of query parameters
+  - `:headers` map of request headers
+  - `:host` GitHub host (default: gh's)
+
+  Returns `{:status :headers :body}`. `:body` is GitHub's JSON with string keys.
+  It is a string when the response is not JSON, and nil when it is empty.
+  Header names are lower case. An HTTP error throws, with the same map in
+  `:response` of the error data."
+  {:malli/schema [:=> [:cat schema/ApiOptions] schema/Response]}
+  [opts]
+  (error/check-options! :api schema/ApiOptions opts)
+  (api* :api opts))
+
+(defn api!
+  "Change something through the GitHub REST API. Like `api`, and also:
+
+  - `:method` `:post`, `:put`, `:patch` or `:delete` (required)
+  - `:body` data to send as JSON
+
+  The request is sent once. After `:timeout` or `:unavailable` the change may
+  have happened, so inspect the resource before trying again."
+  {:malli/schema [:=> [:cat schema/ApiMutationOptions] schema/Response]}
+  [opts]
+  (error/check-options! :api! schema/ApiMutationOptions opts)
+  (api* :api! opts))
+
+(defn api-pages
+  "Read every page of a REST resource. Takes the options of `api`.
+
+  Returns a vector with the body of each page. There is no limit on the number
+  of pages. `:query {:per_page 100}` reduces the number of requests."
+  {:malli/schema [:=> [:cat schema/ApiOptions] schema/Pages]}
+  [opts]
+  (error/check-options! :api-pages schema/ApiOptions opts)
+  (let [result (apply gh :api-pages opts
+                      (into (args/api opts) ["--paginate" "--slurp"]))
+        pages (:value (parse/json (:out result)))]
+    (parsed :api-pages result (when (vector? pages) pages))))
 
 (defn auth-status
   "List the accounts that gh knows and test each one.

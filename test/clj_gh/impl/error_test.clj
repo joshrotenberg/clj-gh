@@ -33,4 +33,6 @@
          (ex-data (error/command-error
                    :x {:exit 1 :err "gh: Not Found (HTTP 404)" :out "" :args ["api"]
                        :secrets ["unused-secret"]}))))
+  (is (= "real reason"
+         (error/summary {:err "hint: try something else\ngh: real reason\n" :exit 1})))
   (is (= "gh exited with status 3" (error/summary {:err "\n" :exit 3}))))

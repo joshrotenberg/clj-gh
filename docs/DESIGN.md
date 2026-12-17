@@ -42,3 +42,18 @@ conventions in both projects.
 ## JSON
 
 Cheshire parses JSON because Babashka includes it.
+
+Native GitHub data keeps string keys. Some objects use file names or other free
+text as keys, and keywords made from those do not survive a round trip through
+EDN. Normalized results use keywords, so the type of the keys tells the two
+apart.
+
+## REST
+
+- `api` can only send GET. `api!` sends the other methods, and the method is
+  required. gh itself changes GET to POST when a request has fields.
+- Query parameters and the request body are separate options. The body goes
+  through standard input.
+- A body is parsed only when its content type is `application/json`. Raw file
+  content has another type and stays a string.
+- Requests are sent once. Nothing is retried.

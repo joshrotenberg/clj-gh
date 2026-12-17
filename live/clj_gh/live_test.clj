@@ -11,9 +11,18 @@
     (is (true? (m/validate schema/AuthStatus status)))
     (is (true? (boolean (some #(= :success (:state %)) (:accounts status)))))))
 
+(deftest api
+  (let [response (gh/api {:path "repos/cli/cli/license" :timeout-ms 30000})]
+    (is (m/validate schema/Response response))
+    (is (= "LICENSE" (get-in response [:body "name"]))))
+  (let [pages (gh/api-pages {:path "repos/cli/cli/labels" :query {:per_page 50}
+                             :timeout-ms 60000})]
+    (is (< 1 (count pages)))
+    (is (every? vector? pages))))
+
 (deftest missing-repository
-  (let [data (try (gh/exec {:args ["api" "repos/cli/no-such-repository-clj-gh"]
-                            :timeout-ms 30000})
+  (let [data (try (gh/api {:path "repos/cli/no-such-repository-clj-gh"
+                           :timeout-ms 30000})
                   nil
                   (catch Exception e (gh/error-data e)))]
     (is (= {:kind :not-found :http-status 404}

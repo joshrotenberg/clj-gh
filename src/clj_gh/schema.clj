@@ -7,13 +7,17 @@
 
 ;; Common options
 
+(def Arg
+  "Text for a process argument. It cannot contain a NUL character."
+  [:re "^[^\\x00]*$"])
+
 (def Cwd
   "A directory. gh runs here."
   [:string {:min 1}])
 
 (def Env
   "Variables added to the inherited environment."
-  [:map-of :string :string])
+  [:map-of Arg Arg])
 
 (def Program
   "Name or path of the gh executable."
@@ -40,13 +44,13 @@
 
 (def Host
   "A GitHub host name, such as \"github.com\"."
-  [:re "^[A-Za-z0-9][A-Za-z0-9.:-]*$"])
+  [:re "^[A-Za-z0-9][A-Za-z0-9.:-]*\\z"])
 
 ;; exec
 
 (def ExecOptions
   (options
-   [:args [:vector :string]]
+   [:args [:vector Arg]]
    [:in {:optional true} :string]
    [:check? {:optional true} :boolean]))
 
@@ -56,6 +60,45 @@
    [:exit :int]
    [:out :string]
    [:err :string]])
+
+;; REST API
+
+(def ApiPath
+  "A REST path such as \"repos/cli/cli/issues\". Query parameters have their
+  own option. A full URL is not allowed."
+  [:re "^(?!-|[A-Za-z][A-Za-z0-9+.-]*://)[^\\s?#\\x00]+\\z"])
+
+(def Query
+  [:map-of [:or :string :keyword] [:or :string :keyword :int :boolean]])
+
+(def Headers
+  [:map-of
+   [:re "^[A-Za-z0-9-]+\\z"]
+   [:re "^[^\\x00\\r\\n]*\\z"]])
+
+(def api-entries
+  [[:path ApiPath]
+   [:query {:optional true} Query]
+   [:headers {:optional true} Headers]
+   [:host {:optional true} Host]])
+
+(def ApiOptions (apply options api-entries))
+
+(def ApiMutationOptions
+  (apply options
+         [:method [:enum :post :put :patch :delete]]
+         [:body {:optional true} :any]
+         api-entries))
+
+(def Response
+  "`:body` has string keys, as GitHub sent them."
+  [:map
+   [:status :int]
+   [:headers [:map-of :string :string]]
+   [:body :any]])
+
+(def Pages
+  [:vector :any])
 
 ;; Authentication
 
@@ -107,6 +150,7 @@
    [:message :string]
    [:problems {:optional true} [:vector :map]]
    [:http-status {:optional true} :int]
+   [:response {:optional true} Response]
    [:cwd {:optional true} :string]
    [:args {:optional true} [:vector :string]]
    [:exit {:optional true} :int]

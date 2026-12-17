@@ -1,25 +1,10 @@
 (ns clj-gh.core-test
-  (:require [clj-gh.core :as gh]
+  (:require [clj-gh.contract :refer [failure valid]]
+            [clj-gh.core :as gh]
             [clj-gh.fake :as fake :refer [with-gh]]
             [clj-gh.schema :as schema]
-            [clojure.edn :as edn]
             [clojure.string :as str]
-            [clojure.test :refer [deftest is testing]]
-            [malli.core :as m]))
-
-(defn- failure
-  "The error data from calling `f`, checked against the error contract."
-  [f]
-  (let [data (try (f) nil (catch Exception e (gh/error-data e)))]
-    (is (some? data) "expected a library error")
-    (is (m/validate schema/ErrorData data) (pr-str (m/explain schema/ErrorData data)))
-    (is (= data (edn/read-string (pr-str data))) "error data is EDN")
-    data))
-
-(defn- valid [schema value]
-  (is (m/validate schema value) (pr-str (m/explain schema value)))
-  (is (= value (edn/read-string (pr-str value))))
-  value)
+            [clojure.test :refer [deftest is testing]]))
 
 (deftest exec
   (testing "passes arguments and input unchanged"
@@ -40,6 +25,7 @@
 
 (deftest process-errors
   (is (= :invalid-options (:kind (failure #(gh/exec {})))))
+  (is (= :invalid-options (:kind (failure #(gh/exec {:args ["a\u0000"]})))))
   (is (= :invalid-cwd (:kind (failure #(gh/exec {:args [] :cwd "/no/such/dir"})))))
   (is (= :program-not-found
          (:kind (failure #(gh/exec {:args [] :program "no-such-gh"})))))

@@ -43,14 +43,41 @@ Every operation takes one map. These options are common to all of them:
 | `:program` | gh executable | `"gh"` |
 | `:timeout-ms` | Stop gh after this long | No limit |
 
+### REST API
+
+```clojure
+(gh/api {:path "repos/cli/cli/issues" :query {:state :open :per_page 10}})
+;; => {:status 200
+;;     :headers {"content-type" "application/json; charset=utf-8" ...}
+;;     :body [{"number" 42 "title" "..." ...} ...]}
+```
+
+`:body` is GitHub's own JSON with string keys. `api` only reads. `api!` changes
+something and requires a `:method`:
+
+```clojure
+(gh/api! {:method :patch
+          :path "repos/me/app/milestones/3"
+          :body {:state "closed"}})
+```
+
+`api-pages` reads every page and returns a vector of bodies. Use `mapcat` to
+join them:
+
+```clojure
+(->> (gh/api-pages {:path "repos/cli/cli/labels" :query {:per_page 100}})
+     (mapcat identity)
+     (map #(get % "name")))
+```
+
 ### Any gh command
 
 `exec` runs a command that the library does not cover. Arguments are a vector
 and no shell is involved.
 
 ```clojure
-(gh/exec {:args ["api" "repos/cli/cli/license"]})
-;; => {:args ["api" "repos/cli/cli/license"] :exit 0 :out "{...}" :err ""}
+(gh/exec {:args ["extension" "list"]})
+;; => {:args ["extension" "list"] :exit 0 :out "..." :err ""}
 ```
 
 It throws when gh fails. With `:check? false` it returns the failed result.
@@ -62,7 +89,7 @@ for an exception from elsewhere.
 
 ```clojure
 (try
-  (gh/exec {:args ["api" "repos/cli/missing"]})
+  (gh/api {:path "repos/cli/missing"})
   (catch Exception e
     (select-keys (gh/error-data e) [:kind :http-status])))
 ;; => {:kind :not-found :http-status 404}
@@ -81,6 +108,8 @@ for an exception from elsewhere.
 
 The remaining kinds are the same as in clj-git: `:invalid-options`,
 `:invalid-cwd`, `:program-not-found`, `:timeout` and `:parse-failed`.
+
+An error from `api` also has `:response`, with GitHub's status, headers and body.
 
 GitHub answers 404 for a private resource that the account cannot see, so
 `:not-found` can also be a permission problem.

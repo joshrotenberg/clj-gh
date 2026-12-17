@@ -78,10 +78,11 @@
        :secrets secrets})))
 
 (defn run-ok
-  "Like `run`, but throw a classified error when the exit status is not zero."
-  [op {:keys [cwd] :as opts}]
+  "Like `run`, but throw a classified error when the exit status is not zero.
+  `:parse-response` in `opts` is passed to `error/command-error`."
+  [op {:keys [cwd parse-response] :or {parse-response (constantly nil)} :as opts}]
   (let [result (run op opts)]
     (if (zero? (:exit result))
       result
       (throw (error/command-error
-              op (cond-> result cwd (assoc :cwd cwd)))))))
+              op (cond-> result cwd (assoc :cwd cwd)) parse-response)))))
