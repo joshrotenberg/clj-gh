@@ -163,6 +163,13 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
 - A test goes through all public functions and compares the docstring with the
   schema. Another test calls each one with random valid options, and checks that
   no value can be read as a flag.
+- `:clj-gh/effect` metadata is `:read`, `:write`, `:unknown` or `:none`. Every
+  name that ends in `!` is `:write`, and only those. `exec` is `:unknown`,
+  because it runs any gh command. A test checks this for every public var.
+- The library is not a sandbox. `api!` and `graphql!` have the authority of the
+  account, and `:program`, `:env`, `:cwd`, `:headers` and `:in` reach the machine
+  or the request directly. A caller that exposes operations to someone else
+  chooses which functions and options to allow.
 - The metadata is enough for documentation, validation and a list of operations.
   Descriptions of single options are only in the docstrings. They are not copied
   to the schemas, because there would be two texts to maintain.

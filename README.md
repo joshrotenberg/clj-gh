@@ -308,15 +308,22 @@ of other commands is returned unchanged.
 
 `clj-gh.schema` holds Malli schemas as plain data. Public functions refer to
 them in `:malli/schema` metadata. The library does not depend on Malli.
+`:clj-gh/effect` metadata says what a function does: `:read`, `:write`,
+`:unknown` for `exec`, which runs any gh command, or `:none`.
 This is enough to list the operations with their options, without a registry:
 
 ```clojure
 (for [[sym v] (ns-publics 'clj-gh.core)]
   {:name sym
-   :changes-something? (clojure.string/ends-with? (name sym) "!")
+   :effect (:clj-gh/effect (meta v))
    :doc (:doc (meta v))
    :contract (:malli/schema (meta v))})
 ```
+
+Decide from `:effect`, not from the name. `api!` and `graphql!` can make any
+change that the account may make. The common options `:program`, `:env` and
+`:cwd` choose what runs on your machine, so a program that takes options from
+someone else should not pass these on.
 
 ## Known limits
 

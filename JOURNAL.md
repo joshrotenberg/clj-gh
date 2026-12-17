@@ -22,6 +22,21 @@ Plan for 0.1.0. There are no new features in it.
 - CI passes on Linux and macOS.
 - There is no license file.
 
+## Interval 27: effect metadata (2026-12-17)
+
+- Library: clj-gh
+- Objective: a caller can tell reads from writes without trusting names.
+  Finding P0-2 of the review of 2026-12-17.
+- Acceptance: every public var has `:clj-gh/effect`. Only names with `!` are
+  `:write`. `exec` is `:unknown` and never `:read`.
+- Implemented: the metadata, a test over all public vars, and notes in the README
+  and `docs/DESIGN.md` on broad operations and options that reach the machine.
+- Verification: 100 tests with 2770 assertions on Babashka. clj-kondo and cljfmt are clean.
+- Open problems: clj-git should get the same metadata, because the conventions
+  match. Its own thread owns that change.
+- Commit: pull request.
+- Next: the plan for wider gh coverage.
+
 ## Interval 26: credentials in headers and arguments (2026-12-17)
 
 - Library: clj-gh
