@@ -57,3 +57,18 @@ apart.
 - A body is parsed only when its content type is `application/json`. Raw file
   content has another type and stays a string.
 - Requests are sent once. Nothing is retried.
+
+## GraphQL
+
+- Every GraphQL request is a POST, so the method does not show whether it
+  changes something. `graphql` finds mutations in the document and refuses them.
+- Partial data is an error. A caller that returned it could take a missing part
+  for a null.
+- GitHub reports GraphQL errors with status 200. They are classified by their
+  `type`. Errors without a type are problems with the query, which makes them
+  `:invalid-request`.
+- `graphql-pages` refuses a query without the parts that gh needs for the next
+  page, because gh would return the first page only and report success.
+- gh cannot combine pagination with a request body, so variables there are
+  scalars. Strings use `--raw-field`. `--field` would read a file for a value
+  that starts with `@`.

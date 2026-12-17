@@ -46,11 +46,31 @@
     (#{400 422} status) :invalid-request
     (<= 500 status 599) :unavailable))
 
+(def ^:private graphql-types
+  {"NOT_FOUND" :not-found
+   "FORBIDDEN" :forbidden
+   "INSUFFICIENT_SCOPES" :forbidden
+   "RATE_LIMITED" :rate-limited
+   "SERVICE_UNAVAILABLE" :unavailable
+   "INTERNAL" :unavailable})
+
+(defn- graphql-kind
+  "The error kind for a GraphQL response. GitHub sends these with status 200.
+  Errors in the query itself have no type."
+  [{:keys [status body]}]
+  (when-let [error (and (= 200 status) (map? body) (first (get body "errors")))]
+    (let [{:strs [type message]} error]
+      (cond
+        (contains? graphql-types type) (graphql-types type)
+        (re-find #"(?i)^something went wrong" (str message)) :unavailable
+        :else :invalid-request))))
+
 (defn classify
   "The error kind for a failed gh command. Exit status 4 means that gh has no
   credentials."
-  [{:keys [exit err]}]
+  [{:keys [exit err response]}]
   (or (when (= 4 exit) :unauthenticated)
+      (graphql-kind response)
       (some (fn [[re kind]] (when (re-find re err) kind)) patterns)
       (status-kind (http-status err))
       :command-failed))
@@ -72,7 +92,7 @@
   ([op {:keys [out err secrets] :as result} parse-response]
    (let [response (parse-response (redact/redact secrets out))
          status (or (http-status err) (:status response))]
-     (error op (classify result) (summary result)
+     (error op (classify (assoc result :response response)) (summary result)
             (cond-> result
               status (assoc :http-status status)
               response (-> (dissoc :out) (assoc :response response)))))))

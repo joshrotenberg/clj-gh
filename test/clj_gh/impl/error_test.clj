@@ -27,6 +27,19 @@
     (is (= :unauthenticated
            (error/classify {:exit 4 :err "To get started with GitHub CLI, please run:  gh auth login"})))))
 
+(deftest classifies-graphql-responses
+  (are [error kind] (= kind (error/classify
+                             {:exit 1 :err "gh: text"
+                              :response {:status 200 :body {"errors" [error]}}}))
+    {"type" "NOT_FOUND"} :not-found
+    {"type" "INSUFFICIENT_SCOPES"} :forbidden
+    {"type" "RATE_LIMITED"} :rate-limited
+    {"message" "Something went wrong while executing your query."} :unavailable
+    {"message" "Field 'nope' doesn't exist on type 'Query'"} :invalid-request)
+  (is (= :invalid-request
+         (error/classify {:exit 1 :err "gh: Validation Failed (HTTP 422)"
+                          :response {:status 422 :body {"errors" [{"code" "invalid"}]}}}))))
+
 (deftest command-errors
   (is (= {:type :clj-gh/error :kind :not-found :op :x :message "Not Found (HTTP 404)"
           :http-status 404 :exit 1 :err "gh: Not Found (HTTP 404)" :out "" :args ["api"]}

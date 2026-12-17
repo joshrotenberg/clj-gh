@@ -13,6 +13,44 @@
     (str/join "&" (for [[k v] (sort-by (comp text key) params)]
                     (str (encode k) "=" (encode v))))))
 
+(def ^:private graphql-text
+  ;; Block strings, strings and comments. Matching goes from left to right, so a
+  ;; quote inside a comment does not start a string.
+  #"\"{3}[\s\S]*?(?<!\\)\"{3}|\"(?:[^\"\\\r\n]|\\.)*+\"|#[^\r\n]*")
+
+(defn mutation?
+  "Whether a GraphQL document defines a mutation."
+  [document]
+  (let [tokens (re-seq #"[{}]|[_A-Za-z][_0-9A-Za-z]*"
+                       (str/replace document graphql-text " "))]
+    (loop [depth 0
+           [token & more] tokens]
+      (case token
+        nil false
+        "{" (recur (inc depth) more)
+        "}" (recur (dec depth) more)
+        "mutation" (or (not (pos? depth)) (recur depth more))
+        (recur depth more)))))
+
+(defn paginated?
+  "Whether a GraphQL document has the parts that gh needs to request the next
+  page. Without them gh stops after the first page and reports no error."
+  [document]
+  (every? #(str/includes? document %) ["$endCursor" "pageInfo" "hasNextPage"]))
+
+(defn graphql-pages
+  "Arguments for a paginated GraphQL query. Strings use --raw-field, because
+  --field reads files and replaces placeholders."
+  [{:keys [query variables headers host]}]
+  (-> ["api" "graphql" "--paginate" "--slurp"]
+      (into (for [[k v] (sort headers)] (str "--header=" k ": " v)))
+      (cond-> host (conj (str "--hostname=" host)))
+      (conj (str "--raw-field=query=" query))
+      (into (for [[k v] (sort-by (comp text key) variables)]
+              (if (or (string? v) (keyword? v))
+                (str "--raw-field=" (text k) "=" (text v))
+                (str "--field=" (text k) "=" (if (nil? v) "null" v)))))))
+
 (defn api
   "Arguments for `gh api`. The method is always explicit, because gh changes
   its default when a request has a body."

@@ -4,8 +4,7 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Inspection: GraphQL invocation with pagination, repositories,
-   issues and comments, pull requests and reviews, diffs and changed files,
+1. Inspection: repositories, issues and comments, pull requests and reviews, diffs and changed files,
    checks and workflow runs, labels, milestones, releases, search.
 2. Mutations: issues, comments, labels, assignments, pull requests, reviews,
    merges, milestones, releases, workflow dispatch.
@@ -16,6 +15,24 @@ Newest interval first. The remaining work list is at the top.
 
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 3: GraphQL API (2026-12-16)
+
+- Library: clj-gh
+- Objective: a general GraphQL call.
+- Acceptance: variables of any JSON type. A read cannot run a mutation. Partial
+  data is an error and stays available. Errors are classified by GitHub's error
+  type. Pagination cannot stop early without an error.
+- Implemented: `graphql`, `graphql!`, `graphql-pages`.
+- Verification: `bb ci` passes on both runtimes. 31 tests with 301 assertions.
+  `bb live-test` passes (4 tests, read only). `graphql!` was only tested with
+  the fake gh.
+- Open problems: `graphql-pages` has no page limit. A fragment named `mutation`
+  makes `graphql` refuse a document that only reads.
+- Decisions: see the GraphQL section of `docs/DESIGN.md`.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: diff, diff statistics and changed files in clj-git. Then issues here,
+  with the naming rules for normalized fields.
 
 ## Interval 2: REST API (2026-12-16)
 

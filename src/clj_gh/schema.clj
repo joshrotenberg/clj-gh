@@ -100,6 +100,36 @@
 (def Pages
   [:vector :any])
 
+;; GraphQL
+
+(def VariableName
+  [:or :keyword [:re "^[_A-Za-z][_0-9A-Za-z]*\\z"]])
+
+(def graphql-entries
+  [[:query [:string {:min 1}]]
+   [:headers {:optional true} Headers]
+   [:host {:optional true} Host]])
+
+(def GraphqlOptions
+  (apply options
+         [:variables {:optional true} [:map-of VariableName :any]]
+         [:operation-name {:optional true} [:string {:min 1}]]
+         graphql-entries))
+
+(def GraphqlPagesOptions
+  "gh can only combine pagination with scalar variables."
+  (apply options
+         [:variables {:optional true}
+          [:map-of VariableName [:maybe [:or Arg :keyword :int :boolean]]]]
+         graphql-entries))
+
+(def GraphqlData
+  "The `data` of a GraphQL response, with string keys."
+  [:map-of :string :any])
+
+(def GraphqlPages
+  [:vector GraphqlData])
+
 ;; Authentication
 
 (def AuthStatusOptions

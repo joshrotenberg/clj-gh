@@ -70,6 +70,22 @@ join them:
      (map #(get % "name")))
 ```
 
+### GraphQL API
+
+```clojure
+(gh/graphql {:query "query($n: Int!) {
+                       repository(owner: \"cli\", name: \"cli\") {
+                         pullRequest(number: $n) {title}}}"
+             :variables {:n 1}})
+;; => {"repository" {"pullRequest" {"title" "interactive pr list"}}}
+```
+
+`graphql` refuses a document that defines a mutation. `graphql!` accepts it.
+
+`graphql-pages` reads every page of a connection and returns a vector. The query
+must declare `$endCursor: String`, use it as `after`, and select
+`pageInfo {hasNextPage endCursor}`.
+
 ### Any gh command
 
 `exec` runs a command that the library does not cover. Arguments are a vector
@@ -109,7 +125,9 @@ for an exception from elsewhere.
 The remaining kinds are the same as in clj-git: `:invalid-options`,
 `:invalid-cwd`, `:program-not-found`, `:timeout` and `:parse-failed`.
 
-An error from `api` also has `:response`, with GitHub's status, headers and body.
+An error from a REST or GraphQL call also has `:response`, with GitHub's status,
+headers and body. A GraphQL response can hold data and errors together. That is
+an error too, and the partial data is in the response.
 
 GitHub answers 404 for a private resource that the account cannot see, so
 `:not-found` can also be a permission problem.

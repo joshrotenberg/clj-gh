@@ -61,25 +61,30 @@
       (-> (update :out #(redact/redact secrets %))
           (update :err #(redact/redact secrets %))))))
 
-(defn- encode-body [op body]
+(defn- encode-body [op path body]
   (try
     (json/generate-string body)
     (catch Exception _
       ;; The cause is dropped, because its message can contain the value.
       (throw (error/error op :invalid-options
-                          "Invalid options: [:body] must be JSON data"
-                          {:problems [{:path [:body] :problem :invalid
+                          (str "Invalid options: " (pr-str path) " must be JSON data")
+                          {:problems [{:path path :problem :invalid
                                        :expected :json}]})))))
 
-(defn- api* [op opts]
-  (let [args (into (args/api opts) ["--include"])
-        result (process/run-ok
+(defn- request
+  "Run `gh api` with `args` and return the response."
+  [op opts args body]
+  (let [result (process/run-ok
                 op (cond-> (assoc (common opts)
-                                  :args args
+                                  :args (conj args "--include")
                                   :parse-response parse/response)
-                     (contains? opts :body)
-                     (assoc :in (encode-body op (:body opts)))))]
+                     body (assoc :in body)))]
     (parsed op result (parse/response (:out result)))))
+
+(defn- api* [op opts]
+  (request op opts (args/api opts)
+           (when (contains? opts :body)
+             (encode-body op [:body] (:body opts)))))
 
 (defn api
   "Read from the GitHub REST API with a GET request.
@@ -124,6 +129,75 @@
                       (into (args/api opts) ["--paginate" "--slurp"]))
         pages (:value (parse/json (:out result)))]
     (parsed :api-pages result (when (vector? pages) pages))))
+
+(defn- graphql* [op {:keys [query variables operation-name] :as opts}]
+  (let [body (encode-body op [:variables]
+                          (cond-> {:query query :variables (or variables {})}
+                            operation-name (assoc :operationName operation-name)))
+        response (request op opts
+                          (args/api (-> (select-keys opts [:headers :host])
+                                        (assoc :path "graphql" :method :post :body nil)))
+                          body)
+        data (get (:body response) "data")]
+    (parsed op {:args ["api" "graphql"]} (when (map? data) data))))
+
+(defn- reject-query! [op message]
+  (throw (error/error op :invalid-options (str "Invalid options: [:query] " message)
+                      {:problems [{:path [:query] :problem :invalid
+                                   :message message}]})))
+
+(defn graphql
+  "Read from the GitHub GraphQL API.
+
+  - `:query` GraphQL document (required). A document that defines a mutation is
+    an `:invalid-options` error. See `graphql!`.
+  - `:variables` map of JSON data
+  - `:operation-name` which operation to run, when the document has several
+  - `:headers`, `:host` as in `api`
+
+  Returns the `data` of the response with string keys. Any error in the response
+  throws. GitHub can send data and errors together. The partial data is then in
+  `[:response :body \"data\"]` of the error data."
+  {:malli/schema [:=> [:cat schema/GraphqlOptions] schema/GraphqlData]}
+  [{:keys [query] :as opts}]
+  (error/check-options! :graphql schema/GraphqlOptions opts)
+  (when (args/mutation? query)
+    (reject-query! :graphql "must not define a mutation"))
+  (graphql* :graphql opts))
+
+(defn graphql!
+  "Change something through the GitHub GraphQL API. Takes the options of
+  `graphql` and allows mutations.
+
+  The request is sent once. After an error the change may have happened, because
+  GitHub runs the mutations of a document one after the other."
+  {:malli/schema [:=> [:cat schema/GraphqlOptions] schema/GraphqlData]}
+  [opts]
+  (error/check-options! :graphql! schema/GraphqlOptions opts)
+  (graphql* :graphql! opts))
+
+(defn graphql-pages
+  "Read every page of a GraphQL connection.
+
+  Takes the options of `graphql` except `:operation-name`. The query must declare
+  an `$endCursor: String` variable, use it as `after`, and select
+  `pageInfo {hasNextPage endCursor}`. Variables must be strings, integers,
+  booleans or nil.
+
+  Returns a vector with the `data` of each page. There is no limit on the number
+  of pages."
+  {:malli/schema [:=> [:cat schema/GraphqlPagesOptions] schema/GraphqlPages]}
+  [{:keys [query] :as opts}]
+  (error/check-options! :graphql-pages schema/GraphqlPagesOptions opts)
+  (when (args/mutation? query)
+    (reject-query! :graphql-pages "must not define a mutation"))
+  (when-not (args/paginated? query)
+    (reject-query! :graphql-pages "must use $endCursor and select pageInfo {hasNextPage endCursor}"))
+  (let [result (apply gh :graphql-pages opts (args/graphql-pages opts))
+        pages (:value (parse/json (:out result)))]
+    (parsed :graphql-pages result
+            (when (and (vector? pages) (every? #(map? (get % "data")) pages))
+              (mapv #(get % "data") pages)))))
 
 (defn auth-status
   "List the accounts that gh knows and test each one.

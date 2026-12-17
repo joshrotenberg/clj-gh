@@ -20,6 +20,19 @@
     (is (< 1 (count pages)))
     (is (every? vector? pages))))
 
+(deftest graphql
+  (is (= {"repository" {"name" "cli"}}
+         (gh/graphql {:query "query($n: String!) {repository(owner: \"cli\", name: $n) {name}}"
+                      :variables {:n "cli"} :timeout-ms 30000})))
+  (let [pages (gh/graphql-pages
+               {:query "query($endCursor: String) {
+                         repository(owner: \"cli\", name: \"cli\") {
+                           labels(first: 50, after: $endCursor) {
+                             nodes {name} pageInfo {hasNextPage endCursor}}}}"
+                :timeout-ms 60000})]
+    (is (< 1 (count pages)))
+    (is (m/validate schema/GraphqlPages pages))))
+
 (deftest missing-repository
   (let [data (try (gh/api {:path "repos/cli/no-such-repository-clj-gh"
                            :timeout-ms 30000})
