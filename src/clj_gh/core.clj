@@ -288,6 +288,16 @@
   (:comments (fetch :issue-comments opts (args/issue-view opts)
                     resource/parse-one resource/issue-fields [:comments])))
 
+(defn- rest-list
+  "All items of a list in the REST API, from a path below the repository."
+  [op opts path query convert]
+  (let [pages (api-pages* op (merge (common opts)
+                                    (args/repo-api opts path)
+                                    {:query (assoc query :per_page 100)}))]
+    (if (every? vector? pages)
+      (parsed op {} (resource/convert-all convert (into [] cat pages)))
+      (parsed op {} nil))))
+
 (def ^:private pr-list-fields
   [:number :title :state :draft? :author :labels :assignees :milestone
    :head-ref-name :base-ref-name :review-decision
@@ -362,12 +372,7 @@
   {:malli/schema [:=> [:cat schema/PrOptions] schema/PrFiles]}
   [{:keys [number] :as opts}]
   (error/check-options! :pr-files schema/PrOptions opts)
-  (into []
-        (comp cat (map resource/pr-file))
-        (api-pages* :pr-files
-                    (merge (common opts)
-                           (args/repo-api opts (str "pulls/" number "/files"))
-                           {:query {:per_page 100}}))))
+  (rest-list :pr-files opts (str "pulls/" number "/files") {} resource/pr-file))
 
 (defn pr-diff
   "The changes of a pull request as diff text.
@@ -519,3 +524,97 @@
   (fetch :release-view opts (args/release-view opts)
          resource/parse-one resource/release-view-fields
          (keys resource/release-view-fields)))
+
+(defn label-list
+  "List all labels of a repository.
+
+  - `:repo` as in `repo-view`
+
+  Each has `:name`, `:description` and `:color`."
+  {:malli/schema [:=> [:cat schema/LabelListOptions] schema/Labels]}
+  [opts]
+  (error/check-options! :label-list schema/LabelListOptions opts)
+  (rest-list :label-list opts "labels" {} resource/rest-label))
+
+(defn milestone-list
+  "List all milestones of a repository, the next one due first.
+
+  - `:repo` as in `repo-view`
+  - `:state` `:open`, `:closed` or `:all` (default: GitHub's, which is open)
+
+  Each has `:number`, `:title`, `:description`, `:state`, `:open-issues`,
+  `:closed-issues`, `:due-on`, `:created-at`, `:updated-at`, `:closed-at` and
+  `:url`. The issue counts include pull requests."
+  {:malli/schema [:=> [:cat schema/MilestoneListOptions] schema/Milestones]}
+  [{:keys [state] :as opts}]
+  (error/check-options! :milestone-list schema/MilestoneListOptions opts)
+  (rest-list :milestone-list opts "milestones" (if state {:state state} {})
+             resource/rest-milestone))
+
+(defn- search-page
+  "One page of search results as {:total :incomplete? :items}."
+  [op request convert]
+  (let [body (:body (api* op request))
+        {:strs [total_count incomplete_results items]} (when (map? body) body)
+        items (resource/convert-all convert items)]
+    (parsed op {} (when (and (int? total_count) items)
+                    {:total total_count
+                     :incomplete? (boolean incomplete_results)
+                     :items items}))))
+
+(defn- search
+  "Request pages until there are `:limit` items or no more."
+  [op path convert {:keys [query sort order limit host] :or {limit 30} :as opts}]
+  (let [size (min limit 100)
+        request (cond-> (assoc (common opts) :path path
+                               :query (cond-> {:q query :per_page size}
+                                        sort (assoc :sort sort)
+                                        order (assoc :order order)))
+                  host (assoc :host host))]
+    (loop [page 1, items [], incomplete? false]
+      (let [found (search-page op (assoc-in request [:query :page] page) convert)
+            items (into items (:items found))
+            incomplete? (or incomplete? (:incomplete? found))]
+        (if (and (= size (count (:items found)))
+                 (< (count items) (min limit (:total found))))
+          (recur (inc page) items incomplete?)
+          {:total-count (:total found)
+           :incomplete? incomplete?
+           :items (vec (take limit items))})))))
+
+(defn search-issues
+  "Search issues and pull requests.
+
+  - `:query` a GitHub search query, such as
+    `\"repo:cli/cli is:issue label:\\\"help wanted\\\" hang\"` (required)
+  - `:sort` `:comments`, `:created`, `:interactions`, `:reactions` or `:updated`
+    (default: best match)
+  - `:order` `:desc` (default) or `:asc`
+  - `:limit` maximum number, up to 1000 (default: 30)
+  - `:host` GitHub host (default: gh's)
+
+  Returns `:items`, `:total-count` (all matches, also those beyond `:limit`) and
+  `:incomplete?`, which is true when GitHub ran out of time and could miss
+  matches. The items have no body. See `issue-view` and `pr-view`.
+
+  GitHub has a low rate limit for searches. Each 100 items are one request."
+  {:malli/schema [:=> [:cat schema/SearchIssuesOptions] schema/FoundIssues]}
+  [opts]
+  (error/check-options! :search-issues schema/SearchIssuesOptions opts)
+  (search :search-issues "search/issues" resource/found-issue opts))
+
+(defn search-repos
+  "Search repositories.
+
+  - `:query` a GitHub search query, such as `\"topic:babashka stars:>10\"`
+    (required)
+  - `:sort` `:forks`, `:help-wanted-issues`, `:stars` or `:updated` (default:
+    best match)
+  - `:order`, `:limit`, `:host` as in `search-issues`
+
+  Returns a map as in `search-issues`. The items have the same keys as in
+  `repo-view`."
+  {:malli/schema [:=> [:cat schema/SearchReposOptions] schema/FoundRepos]}
+  [opts]
+  (error/check-options! :search-repos schema/SearchReposOptions opts)
+  (search :search-repos "search/repositories" resource/found-repo opts))

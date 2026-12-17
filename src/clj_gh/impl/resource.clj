@@ -224,6 +224,82 @@
            :deletions deletions}
     previous_filename (assoc :orig-path previous_filename)))
 
+;; The REST API has other names and values than `--json`.
+
+(defn rest-label [m] (label m))
+
+(defn- rest-user [{:strs [login type]}]
+  (when (text login)
+    {:login login :bot? (= "Bot" type)}))
+
+(defn rest-milestone
+  [{:strs [number title description state open_issues closed_issues due_on
+           created_at updated_at closed_at html_url]}]
+  {:number number
+   :title title
+   :description (text description)
+   :state (enum state)
+   :open-issues open_issues
+   :closed-issues closed_issues
+   :due-on due_on
+   :created-at created_at
+   :updated-at updated_at
+   :closed-at closed_at
+   :url html_url})
+
+(defn found-issue
+  "Convert an item of an issue search, which also finds pull requests."
+  [{:strs [repository_url number title pull_request draft state state_reason user
+           assignees labels milestone comments created_at updated_at closed_at
+           html_url]}]
+  (cond-> {:repo (second (re-find #"/repos/([^/]+/[^/]+)\z" (str repository_url)))
+           :number number
+           :title title
+           :pull-request? (some? pull_request)
+           :state (if (get pull_request "merged_at") :merged (enum state))
+           :state-reason (enum state_reason)
+           :author (rest-user user)
+           :assignees (mapv rest-user assignees)
+           :labels (mapv label labels)
+           :milestone (some-> milestone rest-milestone
+                              (select-keys [:number :title :description :due-on]))
+           :comment-count comments
+           :created-at created_at
+           :updated-at updated_at
+           :closed-at closed_at
+           :url html_url}
+    pull_request (assoc :draft? (boolean draft))))
+
+(defn found-repo [{:strs [full_name name owner description visibility archived fork
+                          is_template language topics license default_branch homepage
+                          stargazers_count forks_count created_at updated_at pushed_at
+                          html_url]}]
+  {:name-with-owner full_name
+   :name name
+   :owner (rest-user owner)
+   :description (text description)
+   :visibility (enum visibility)
+   :archived? (boolean archived)
+   :fork? (boolean fork)
+   :template? (boolean is_template)
+   :primary-language (text language)
+   :topics (vec topics)
+   :license (when license (let [{:strs [key name]} license] {:key key :name name}))
+   :default-branch (text default_branch)
+   :homepage-url (text homepage)
+   :stargazer-count stargazers_count
+   :fork-count forks_count
+   :created-at created_at
+   :updated-at updated_at
+   :pushed-at pushed_at
+   :url html_url})
+
+(defn convert-all
+  "Apply `convert` to a vector of JSON objects. Nil for anything else."
+  [convert items]
+  (when (and (vector? items) (every? map? items))
+    (mapv convert items)))
+
 (defn json-flag
   "The `--json` flag that requests `fields`."
   [table fields]

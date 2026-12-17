@@ -80,6 +80,23 @@
     (is (some #(= (:tag-name release) (:tag-name %))
               (valid schema/Releases (gh/release-list (assoc opts :limit 5)))))))
 
+(deftest labels-milestones-and-search
+  (is (< 30 (count (valid schema/Labels
+                          (gh/label-list {:repo "cli/cli" :timeout-ms 60000})))))
+  (is (seq (valid schema/Milestones
+                  (gh/milestone-list {:repo "microsoft/vscode" :timeout-ms 60000}))))
+  (let [found (valid schema/FoundIssues
+                     (gh/search-issues {:query "repo:cli/cli is:issue label:\"help wanted\""
+                                        :limit 3 :timeout-ms 60000}))]
+    (is (= 3 (count (:items found))))
+    (is (every? (fn [item] (some #(= "help wanted" (:name %)) (:labels item)))
+                (:items found))))
+  (is (= ["babashka/babashka"]
+         (map :name-with-owner
+              (:items (valid schema/FoundRepos
+                             (gh/search-repos {:query "repo:babashka/babashka"
+                                               :timeout-ms 60000})))))))
+
 (deftest missing-repository
   (let [data (try (gh/api {:path "repos/cli/no-such-repository-clj-gh"
                            :timeout-ms 30000})

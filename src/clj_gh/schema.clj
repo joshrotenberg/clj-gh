@@ -553,6 +553,93 @@
    [:url :string]
    [:assets [:vector Asset]]])
 
+;; Labels and milestones
+
+(def LabelListOptions
+  (options [:repo {:optional true} Repo]))
+
+(def Labels [:vector Label])
+
+(def MilestoneListOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:state {:optional true} [:enum :open :closed :all]]))
+
+(def MilestoneDetail
+  [:map
+   [:number ItemNumber]
+   [:title :string]
+   [:description [:maybe :string]]
+   [:state [:enum :open :closed]]
+   [:open-issues :int]
+   [:closed-issues :int]
+   [:due-on [:maybe Time]]
+   [:created-at Time]
+   [:updated-at Time]
+   [:closed-at [:maybe Time]]
+   [:url :string]])
+
+(def Milestones [:vector MilestoneDetail])
+
+;; Search
+
+(def SearchLimit
+  "GitHub returns at most 1000 results for a search."
+  [:int {:min 1 :max 1000}])
+
+(def SearchQuery
+  "A GitHub search query."
+  [:re "^[^\\x00]*[^\\x00\\s][^\\x00]*\\z"])
+
+(def SearchIssuesOptions
+  (options
+   [:query SearchQuery]
+   [:sort {:optional true} [:enum :comments :created :interactions :reactions :updated]]
+   [:order {:optional true} [:enum :asc :desc]]
+   [:limit {:optional true} SearchLimit]
+   [:host {:optional true} Host]))
+
+(def FoundIssue
+  "`:draft?` is present for pull requests."
+  [:map
+   [:repo :string]
+   [:number ItemNumber]
+   [:title :string]
+   [:pull-request? :boolean]
+   [:draft? {:optional true} :boolean]
+   [:state [:enum :open :closed :merged]]
+   [:state-reason [:maybe :keyword]]
+   [:author [:maybe User]]
+   [:assignees [:vector User]]
+   [:labels [:vector Label]]
+   [:milestone [:maybe Milestone]]
+   [:comment-count :int]
+   [:created-at Time]
+   [:updated-at Time]
+   [:closed-at [:maybe Time]]
+   [:url :string]])
+
+(def FoundIssues
+  [:map
+   [:total-count :int]
+   [:incomplete? :boolean]
+   [:items [:vector FoundIssue]]])
+
+(def SearchReposOptions
+  (options
+   [:query SearchQuery]
+   [:sort {:optional true} [:enum :forks :help-wanted-issues :stars :updated]]
+   [:order {:optional true} [:enum :asc :desc]]
+   [:limit {:optional true} SearchLimit]
+   [:host {:optional true} Host]))
+
+(def FoundRepos
+  "Each item has the fields of `Repository` that a search returns."
+  [:map
+   [:total-count :int]
+   [:incomplete? :boolean]
+   [:items Repositories]])
+
 ;; Errors
 
 (def ErrorKind

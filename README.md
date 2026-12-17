@@ -93,6 +93,22 @@ the conversation of a pull request.
 
 Without `:tag`, `release-view` reads the latest release.
 
+### Labels, milestones and search
+
+```clojure
+(gh/label-list {:repo "cli/cli"})
+(gh/milestone-list {:repo "microsoft/vscode" :state :all})
+
+(gh/search-issues {:query "repo:cli/cli is:issue label:\"help wanted\" hang"})
+;; => {:total-count 2 :incomplete? false
+;;     :items [{:repo "cli/cli" :number 9789 :pull-request? false :state :open ...} ...]}
+
+(gh/search-repos {:query "topic:babashka" :sort :stars :limit 10})
+```
+
+`search-issues` also finds pull requests. For code and commits, use `api` with
+`search/code` and `search/commits`.
+
 ### Common options
 
 Every operation takes one map. These options are common to all of them:

@@ -67,6 +67,10 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
   path for renamed files. Its status names are those of clj-git.
 - `gh pr checks` fails when there are no checks. `pr-checks` returns an empty
   vector.
+- `label-list` and `milestone-list` read every page of the REST API, so they have
+  no limit.
+- Searches use the REST API. `gh search` adds quotes to a query with spaces,
+  which changes its meaning, and does not report the total count.
 - Defaults that limit a result, such as 30 items, are gh's own.
 - A table in `impl/resource.clj` defines the fields of each resource. A test
   compares it with the schema.

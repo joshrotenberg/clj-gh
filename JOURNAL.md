@@ -4,16 +4,34 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Inspection: labels, milestones, search.
-2. Mutations: issues, comments, labels, assignments, pull requests, reviews,
+1. Mutations: issues, comments, labels, assignments, pull requests, reviews,
    merges, milestones, releases, workflow dispatch.
-3. Contract review: generative tests for parsers and output contracts,
+2. Contract review: generative tests for parsers and output contracts,
    capability metadata, workflow examples.
 
 ## For the owner
 
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 7: labels, milestones and search (2026-12-17)
+
+- Library: clj-gh
+- Objective: complete the inspection operations.
+- Acceptance: labels and milestones are complete lists. A query reaches GitHub
+  unchanged. Search results say how many matches exist and whether GitHub could
+  have missed some. Unexpected JSON is an error.
+- Implemented: `label-list`, `milestone-list`, `search-issues`, `search-repos`.
+- Verification: `bb ci` passes on both runtimes. 60 tests with 708 assertions.
+  `bb live-test` passes (8 tests, read only).
+- Open problems: for an HTTP 422, the error message is "Validation Failed". The
+  reason is only in `:response`. Items can repeat or be missed when the matches
+  change between pages.
+- Decisions: no `gh search`, because it changes queries that contain spaces. No
+  operations for code and commit search, because `api` covers them.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: branches, tags and merge in clj-git. Then issue mutations here, tested
+  only with the fake gh.
 
 ## Interval 6: repositories, workflow runs and releases (2026-12-17)
 
