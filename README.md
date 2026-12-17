@@ -271,6 +271,10 @@ An error from a REST or GraphQL call also has `:response`, with GitHub's status,
 headers and body. A GraphQL response can hold data and errors together. That is
 an error too, and the partial data is in the response.
 
+When `issue-create!` or `pr-create!` fails after the issue or pull request exists,
+for example because a person does not exist, the error has its `:number` and `:url`
+as `:created`. Change that one. Another attempt would make a second issue.
+
 GitHub answers 404 for a private resource that the account cannot see, so
 `:not-found` can also be a permission problem.
 

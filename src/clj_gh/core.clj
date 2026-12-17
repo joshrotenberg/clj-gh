@@ -649,6 +649,15 @@
   (when-let [[path message] problem]
     (error/reject! op path message)))
 
+(defn- with-created
+  "Call `f` after `created` exists. An error from `f` gets it as `:created`."
+  [created f]
+  (try (f)
+       (catch clojure.lang.ExceptionInfo e
+         (throw (if-let [data (error-data e)]
+                  (ex-info (ex-message e) (assoc data :created created) (ex-cause e))
+                  e)))))
+
 (defn issue-create!
   "Create an issue.
 
@@ -660,13 +669,26 @@
 
   Returns `:number` and `:url`. Throws `:not-found` when a label, a person or the
   milestone does not exist, and `:unsupported-setting` when the user enabled
-  `prefer_editor_prompt` in gh. After `:timeout` or `:unavailable` the issue can
-  exist. Look for it before another attempt."
+  `prefer_editor_prompt` in gh.
+
+  People are assigned after the issue exists. When that fails, the error data has
+  the issue as `:created`. Use `issue-edit!` then, because another attempt makes a
+  second issue. After `:timeout` or `:unavailable` without `:created` the issue
+  can exist. Look for it before another attempt."
   {:malli/schema [:=> [:cat schema/IssueCreateOptions] schema/IssueRef]}
-  [{:keys [body] :or {body ""} :as opts}]
+  [{:keys [body assignees] :or {body ""} :as opts}]
   (error/check-options! :issue-create! schema/IssueCreateOptions opts)
-  (let [result (gh-in :issue-create! opts (args/issue-create opts) body)]
-    (parsed :issue-create! result schema/IssueRef (parse/item-url (:out result)))))
+  (let [result (gh-in :issue-create! opts (args/issue-create opts) body)
+        issue (parsed :issue-create! result schema/IssueRef (parse/item-url (:out result)))]
+    ;; With `--assignee`, gh also assigns in a second request, but an error from it
+    ;; does not say that the issue exists.
+    (when (seq assignees)
+      (with-created issue
+        #(gh-in :issue-create! opts
+                (args/issue-edit (assoc (select-keys opts [:repo]) :number (:number issue)
+                                        :add-assignees assignees))
+                nil)))
+    issue))
 
 (defn issue-edit!
   "Change an issue. Only the given options change.
@@ -763,12 +785,18 @@
 
   Returns `:number` and `:url`. Throws `:conflict` when the branches have an open
   pull request, and `:unsupported-setting` as `issue-create!` does. gh sets labels, people and the milestone after it creates the
-  pull request. When that fails, `:out` in the error data has the URL. After
-  `:timeout` or `:unavailable` the pull request can exist."
+  pull request. When that fails, the error data has the pull request as
+  `:created`. Use `pr-edit!` then. After `:timeout` or `:unavailable` without
+  `:created` the pull request can exist."
   {:malli/schema [:=> [:cat schema/PrCreateOptions] schema/PrRef]}
   [{:keys [body] :or {body ""} :as opts}]
   (error/check-options! :pr-create! schema/PrCreateOptions opts)
-  (let [result (gh-in :pr-create! opts (args/pr-create opts) body)]
+  (let [result (try (gh-in :pr-create! opts (args/pr-create opts) body)
+                    (catch clojure.lang.ExceptionInfo e
+                      ;; gh prints the URL as soon as the pull request exists.
+                      (if-let [created (some-> (:out (error-data e)) parse/item-url)]
+                        (with-created created #(throw e))
+                        (throw e))))]
     (parsed :pr-create! result schema/PrRef (parse/item-url (:out result)))))
 
 (defn pr-edit!

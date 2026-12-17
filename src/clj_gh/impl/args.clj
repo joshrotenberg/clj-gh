@@ -176,12 +176,13 @@
 (defn- list-flags [flag values]
   (map #(str flag "=" (list-value %)) values))
 
-(defn issue-create [{:keys [title labels assignees milestone] :as opts}]
+(defn issue-create
+  "Without `:assignees`. See `clj-gh.core/issue-create!`."
+  [{:keys [title labels milestone] :as opts}]
   (-> ["issue" "create"]
       (into (repo-flag opts))
       (conj (str "--title=" title) "--body-file=-")
       (into (list-flags "--label" labels))
-      (into (list-flags "--assignee" assignees))
       (cond-> milestone (conj (str "--milestone=" milestone)))))
 
 (def ^:private issue-changes

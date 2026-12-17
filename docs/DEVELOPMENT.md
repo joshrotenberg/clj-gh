@@ -7,7 +7,7 @@ bb ci
 ```
 
 This runs every check. The parts are `bb fmt-check`, `bb lint`, `bb test`
-(Babashka) and `bb jvm-test`. `bb fmt` formats the sources.
+(Babashka), `bb real-gh-test` and `bb jvm-test`. `bb fmt` formats the sources.
 
 ## Layout
 
@@ -25,6 +25,8 @@ This runs every check. The parts are `bb fmt-check`, `bb lint`, `bb test`
 | `examples` | Programs that use the library, run by `examples_test.clj` |
 | `test/clj_gh/fake.clj` | Stand-in for the gh executable |
 | `test/clj_gh/contract.clj` | Assertions for results and errors |
+| `real/clj_gh/server.clj` | Local server in place of GitHub, for the real gh |
+| `real/clj_gh/real_gh_test.clj` | Mutations with the real gh |
 | `integration/clj_gh` | Tests of the example that also uses clj-git |
 | `live/clj_gh/live_test.clj` | Opt-in checks against GitHub |
 
@@ -33,6 +35,12 @@ This runs every check. The parts are `bb fmt-check`, `bb lint`, `bb test`
 Tests use a fake gh, a shell script that returns prepared responses and records
 its arguments, input and environment. They need no network and no login. Copy
 response text from a real gh and name the version.
+
+`bb real-gh-test` runs mutations with the installed gh. A temporary configuration
+with `http_unix_socket` sends all its requests to a local server, with a dummy
+token. These tests also need no network and no login. They show which requests gh
+makes, and what happens when one of them fails. A new version of gh can need
+another answer in the server. The error is then `No answer for` and a name.
 
 `bb live-test` reads from GitHub with your own login. It is not part of
 `bb ci`. Live tests must not create, change or delete anything.

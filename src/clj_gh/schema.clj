@@ -752,6 +752,8 @@
    [:op :keyword]
    [:message :string]
    [:problems {:optional true} [:vector :map]]
+   ;; An issue or pull request that exists, because a later step failed.
+   [:created {:optional true} IssueRef]
    [:http-status {:optional true} :int]
    [:response {:optional true} Response]
    [:cwd {:optional true} :string]

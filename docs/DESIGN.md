@@ -98,6 +98,10 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
 - GitHub reports a name that is taken with status 422. The error is `:conflict`.
 - There are no operations that delete something. `api!` can do that.
 - Text such as a body goes to standard input.
+- An operation can need more than one request. When the issue or pull request
+  exists and a later step fails, the error data has it as `:created`.
+- gh assigns people after it creates an issue, and its error does not say that the
+  issue exists. `issue-create!` therefore assigns with a second command.
 - Nothing is retried. After `:timeout`, `:unavailable` or `:parse-failed`, the
   change can exist. Look at GitHub before another attempt.
 - GitHub numbers issues and pull requests together, and gh accepts both. An issue

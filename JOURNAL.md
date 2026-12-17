@@ -4,17 +4,44 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Run the mutations with the real gh against a local server. The gh setting
-   `http_unix_socket` sends all requests to a Unix socket, so this needs no
-   network and no login.
+1. Tests with the real gh for the release and workflow mutations.
 2. Review of the whole API and the documentation before a first release.
 
 ## For the owner
 
-- Mutations were never run against GitHub. Before a release, try them in a
+- Mutations were never run against GitHub itself. Before a release, try them in a
   repository made for that purpose.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 18: mutations with the real gh (2026-12-17)
+
+- Library: clj-gh
+- Objective: check the requests that the real gh sends for mutations, without
+  GitHub.
+- Acceptance: tests for issues and pull requests use the installed gh and a local
+  server. They need no network and no login, and compare what is sent. They also
+  make a later request fail. They are part of `bb ci`.
+- Implemented: `server.clj`, an HTTP server on a Unix socket, `real_gh_test.clj`
+  and `bb real-gh-test`.
+- Found: `gh issue create` assigns people in a second request. When that failed,
+  for example for an unknown person, the error was `:not-found` and nothing said
+  that the issue existed. Another attempt would make a second issue.
+  `issue-create!` now assigns with a second command, and the error data has the
+  issue as `:created`. `pr-create!` has the same key. Before, the URL was only in
+  `:out`.
+- Verification: `bb ci` passes. 90 tests with 2533 assertions on both runtimes,
+  and 4 tests with 49 assertions with gh 2.107.0. The two tests for `:created`
+  failed before the change. One test failed in some runs, because gh sends the
+  changes of one edit at the same time and the test expected an order. After the
+  correction 40 runs in a row passed.
+- Open problems: the answers of the server are hand-written, so they show what gh
+  sends and not what GitHub accepts. `:timeout-ms` applies to each command, so
+  `issue-create!` with people can take twice as long. A change of several fields
+  with `issue-edit!` or `pr-edit!` is still partly applied after an error, and any of
+  the fields can be the one that changed.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: the same tests for releases and workflow runs.
 
 ## Interval 17: settings of gh and lost connections (2026-12-17)
 

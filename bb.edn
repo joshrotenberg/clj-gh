@@ -13,6 +13,11 @@
         :task (exec 'cognitect.test-runner.api/test)
         :exec-args {:dirs ["test"]}
         :org.babashka/cli {:coerce {:nses [:symbol] :vars [:symbol]}}}
+  real-gh-test {:doc "Run mutations with the real gh and a local server. Needs no network or login."
+                :depends [prepare-test]
+                :extra-paths ["real" "test"]
+                :task (exec 'cognitect.test-runner.api/test)
+                :exec-args {:dirs ["real"]}}
   live-test {:doc "Read from GitHub with your gh login. Never part of ci."
              :depends [prepare-test]
              :extra-paths ["live" "test"]
@@ -28,13 +33,14 @@
   jvm-test {:doc "Run the tests on JVM Clojure."
             :task (clojure "-M:test")}
   lint {:doc "Lint with clj-kondo. Warnings fail."
-        :task (shell "clj-kondo --fail-level warning --lint src test live integration examples deps.edn bb.edn")}
+        :task (shell "clj-kondo --fail-level warning --lint src test real live integration examples deps.edn bb.edn")}
   fmt {:doc "Format the sources."
-       :task (clojure "-M:fmt fix src test live integration examples deps.edn bb.edn")}
+       :task (clojure "-M:fmt fix src test real live integration examples deps.edn bb.edn")}
   fmt-check {:doc "Check formatting."
-             :task (clojure "-M:fmt check src test live integration examples deps.edn bb.edn")}
+             :task (clojure "-M:fmt check src test real live integration examples deps.edn bb.edn")}
   ci {:doc "Run every check that CI runs."
       :task (do (run 'fmt-check)
                 (run 'lint)
                 (run 'test)
+                (run 'real-gh-test)
                 (run 'jvm-test))}}}

@@ -36,8 +36,9 @@
       (gh/pr-create! opts)
       (is (= :conflict (:kind (failure #(gh/pr-create! opts)))))
       (is (= :invalid-request (:kind (failure #(gh/pr-create! opts)))))
-      (testing "the URL is in the error when the pull request exists"
-        (is (= "https://github.com/a/b/pull/15\n" (:out (failure #(gh/pr-create! opts))))))
+      (testing "the error has the pull request when it exists"
+        (is (= {:number 15 :url "https://github.com/a/b/pull/15"}
+               (:created (failure #(gh/pr-create! opts))))))
       (let [calls (fake/calls dir)]
         (is (= 5 (count calls)))
         (is (= [["pr" "create" "--repo=a/b" "--head=me:x" "--base=main" "--title=--web"

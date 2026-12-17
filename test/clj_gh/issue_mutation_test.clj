@@ -10,6 +10,7 @@
 
 (deftest issue-create
   (with-gh [dir [{:out "https://github.com/a/b/issues/12\n"}
+                 {:out "https://github.com/a/b/issues/12\n"}
                  {:out "https://github.com/a/b/issues/13\n"}
                  {:err "could not add label: 'nope' not found\n" :exit 1}
                  {:err "Post \"https://api.github.com/graphql\": dial tcp: i/o timeout\n" :exit 1}
@@ -24,14 +25,14 @@
       (is (= :not-found (:kind (failure #(gh/issue-create! (assoc opts :labels ["nope"]))))))
       (testing "an ambiguous failure is reported and not retried"
         (is (= :unavailable (:kind (failure #(gh/issue-create! opts)))))
-        (is (= 4 (count (fake/calls dir)))))
+        (is (= 5 (count (fake/calls dir)))))
       (is (= :parse-failed (:kind (failure #(gh/issue-create! opts)))))
-      (let [[full minimal] (fake/calls dir)]
+      (let [[full assign minimal] (fake/calls dir)]
         (is (= {:args ["issue" "create" "--repo=a/b" "--title=-t $(x) ☃" "--body-file=-"
-                       "--label=\"help wanted\"" "--label=\"a,b\"" "--assignee=\"@me\""
-                       "--milestone=v1"]
+                       "--label=\"help wanted\"" "--label=\"a,b\"" "--milestone=v1"]
                 :in body}
                (select-keys full [:args :in])))
+        (is (= ["issue" "edit" "12" "--repo=a/b" "--add-assignee=\"@me\""] (:args assign)))
         (is (= {:args ["issue" "create" "--repo=a/b" "--title=-t $(x) ☃" "--body-file=-"]
                 :in ""}
                (select-keys minimal [:args :in])))))))
