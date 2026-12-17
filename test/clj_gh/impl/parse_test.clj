@@ -60,6 +60,9 @@
     ;; Strings with brackets and escaped quotes.
     "[{\"data\":{\"t\":\"{[\\\"]}\",\"x\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"b\"}}}}]"
     [{:has-next-page false :end-cursor "b"}]
+    ;; Nested objects and arrays before and around pageInfo.
+    "[{\"data\":{\"x\":{\"nodes\":[{\"a\":{\"b\":[1,{\"c\":null}]}}],\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"n\"},\"after\":{\"z\":1}}}}]"
+    [{:has-next-page false :end-cursor "n"}]
     ;; Like gh, a later pageInfo fills in what an earlier one lacked.
     "[{\"data\":{\"a\":{\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":null}},\"b\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"c\"}}}}]"
     [{:has-next-page false :end-cursor "c"}]))

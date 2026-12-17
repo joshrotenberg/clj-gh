@@ -62,18 +62,22 @@
         (with-gh [dir [{:out (str "HTTP/2.0 400 Bad Request\r\nContent-Type: application/json"
                                   "\r\n\r\n" body)
                         :err (str "gh: Bad header " canary " (HTTP 400)\n") :exit 1}
-                       {:out "" :err (str "> X-Api-Key: " canary "\n") :exit 0}]]
+                       {:out (str "echo " canary " k3y9 ghp_kept1 " token " keyless")
+                        :err (str "> X-Api-Key: " canary "\n") :exit 0}]]
           (let [opts {:program (fake/program dir) :env env}
                 data (failure #(gh/api (assoc opts :path "x"
                                               :headers {"X-Api-Key" canary})))]
             (is (= :invalid-request (:kind data)))
             (is (some #{"--header=X-Api-Key: REDACTED"} (:args data)))
             (is (not (re-find #"c4nary|ghp_echoed|t0ken" (pr-str data)))))
-          (testing "exec keeps output, but not arguments and diagnostics"
+          (testing "exec keeps output, except known values, and redacts arguments and diagnostics"
             (let [result (gh/exec {:program (fake/program dir) :env env
-                                   :args ["api" "x" "-H" (str "X-Api-Key: " canary)]})]
+                                   :args ["api" "x" "-H" (str "X-Api-Key: " canary)
+                                          "-H" "X-Short: k3y9"]})]
               (is (not (re-find #"c4nary" (pr-str result))))
-              (is (= ["api" "x" "-H" "X-Api-Key: REDACTED"] (:args result))))))))
+              (is (= "echo REDACTED REDACTED ghp_kept1 REDACTED keyless" (:out result)))
+              (is (= ["api" "x" "-H" "X-Api-Key: REDACTED" "-H" "X-Short: REDACTED"]
+                     (:args result))))))))
     (testing "by commands that print a credential, which do not run"
       (with-gh [dir []]
         (is (= :invalid-options
