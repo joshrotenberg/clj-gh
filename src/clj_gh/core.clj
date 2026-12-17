@@ -34,6 +34,7 @@
 (defn error-data
   "The structured data of an exception thrown by this library, or nil for any
   other exception."
+  {:malli/schema [:=> [:cat :any] [:maybe schema/ErrorData]]}
   [e]
   (let [data (ex-data e)]
     (when (= :clj-gh/error (:type data)) data)))

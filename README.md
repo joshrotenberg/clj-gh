@@ -267,6 +267,15 @@ commands is returned unchanged.
 
 `clj-gh.schema` holds Malli schemas as plain data. Public functions refer to
 them in `:malli/schema` metadata. The library does not depend on Malli.
+This is enough to list the operations with their options, without a registry:
+
+```clojure
+(for [[sym v] (ns-publics 'clj-gh.core)]
+  {:name sym
+   :changes-something? (clojure.string/ends-with? (name sym) "!")
+   :doc (:doc (meta v))
+   :contract (:malli/schema (meta v))})
+```
 
 ## More
 
