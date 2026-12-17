@@ -1,6 +1,8 @@
 (ns clj-gh.impl.parse-test
-  (:require [clj-gh.impl.parse :as parse]
-            [clojure.test :refer [are deftest is testing]]))
+  (:require [clj-gh.impl.args :as args]
+            [clj-gh.impl.parse :as parse]
+            [clojure.test :refer [are deftest is testing]])
+  (:import [java.util Locale]))
 
 (deftest json
   (are [in out] (= out (parse/json in))
@@ -37,3 +39,13 @@
   (is (= {:accounts []} (parse/auth-status "{\"hosts\":{}}")))
   (is (nil? (parse/auth-status "{}")))
   (is (nil? (parse/auth-status "not json"))))
+
+(deftest results-do-not-depend-on-the-language-of-the-user
+  ;; In Turkish, the lower case of I is not i, and the upper case of i is not I.
+  (let [default (Locale/getDefault)]
+    (try
+      (Locale/setDefault (Locale/forLanguageTag "tr"))
+      (is (= :mergeable-issue (parse/enum "MERGEABLE_ISSUE")))
+      (is (= {"if-match" "I"} (:headers (parse/response "HTTP/2.0 200 OK\r\nIF-MATCH: I\r\n\r\n{}"))))
+      (is (= "--method=OPTIONS" (second (args/api {:path "x" :method :options}))))
+      (finally (Locale/setDefault default)))))

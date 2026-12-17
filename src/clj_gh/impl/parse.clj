@@ -2,7 +2,13 @@
   "Pure functions from gh output to data. A function returns nil when the
   output does not have the expected form."
   (:require [cheshire.core :as json]
-            [clojure.string :as str]))
+            [clojure.string :as str])
+  (:import [java.util Locale]))
+
+(defn- lower-case
+  "`str/lower-case` uses the language of the user. In Turkish, I does not become i."
+  [s]
+  (.toLowerCase ^String s Locale/ROOT))
 
 ;; Conversions return a value of an unexpected type as it is. The contract check
 ;; in `clj-gh.core` then reports it.
@@ -17,7 +23,7 @@
   [s]
   (let [s (text s)]
     (if (and (string? s) (re-matches #"[A-Za-z][A-Za-z0-9_-]*" s))
-      (-> s str/lower-case (str/replace "_" "-") keyword)
+      (-> s lower-case (str/replace "_" "-") keyword)
       s)))
 
 (defn item-url
@@ -66,7 +72,7 @@
 (defn- headers [lines]
   (into {}
         (keep #(when-let [[_ k v] (re-matches #"([^:]+):\s*(.*)" %)]
-                 [(str/lower-case k) v]))
+                 [(lower-case k) v]))
         lines))
 
 (defn response

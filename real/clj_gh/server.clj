@@ -9,7 +9,8 @@
            [java.net StandardProtocolFamily UnixDomainSocketAddress]
            [java.nio.channels Channels ServerSocketChannel SocketChannel]
            [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]))
+           [java.nio.file.attribute FileAttribute]
+           [java.util Locale]))
 
 (defn- read-line* [^InputStream in]
   (let [out (ByteArrayOutputStream.)]
@@ -31,13 +32,13 @@
 (defn- read-request [^InputStream in]
   (when-let [start (read-line* in)]
     (let [[method target] (str/split start #" ")
-          headers (into {} (map #(let [[k v] (str/split % #": ?" 2)] [(str/lower-case k) v]))
+          headers (into {} (map #(let [[k v] (str/split % #": ?" 2)] [(.toLowerCase ^String k Locale/ROOT) v]))
                         (take-while seq (repeatedly #(read-line* in))))
           body (String. ^bytes (if (= "chunked" (get headers "transfer-encoding"))
                                  (read-chunks in)
                                  (.readNBytes in (parse-long (get headers "content-length" "0"))))
                         "UTF-8")]
-      {:method (keyword (str/lower-case method))
+      {:method (keyword (.toLowerCase ^String method Locale/ROOT))
        :host (get headers "host")
        :target target
        :body (if (str/starts-with? (get headers "content-type" "") "application/json")

@@ -10,8 +10,30 @@ Newest interval first. The remaining work list is at the top.
 
 - Mutations were never run against GitHub itself. Before a release, try them in a
   repository made for that purpose.
-- No remote is configured. CI has not run on GitHub.
+- The remote is `joshrotenberg/clj-gh` on GitHub, since 2026-12-17.
+- CI has not run yet, so no test has run on Linux.
 - There is no license file.
+
+## Interval 21: language of the user (2026-12-17)
+
+- Library: both
+- Objective: results do not depend on the environment of the user.
+- Acceptance: `bb ci` passes in a new clone with an empty home directory and only
+  the variables of a CI runner. The suites pass with a Turkish locale. A test in
+  each library fails without the change.
+- Implemented: case conversions use `Locale/ROOT`.
+- Found: `str/lower-case` uses the language of the user. In Turkish, the lower
+  case of `I` is not `i`, so `CONFLICTING` was not `:conflicting`, and `PUBLIC`
+  was not `:public`. Reads that return such a value failed with `:parse-failed`, on
+  both runtimes. In clj-git only `config` with a `:key` in upper case was affected.
+- Verification: `bb ci` passes on both runtimes. 91 tests with 2541 assertions,
+  and 10 tests with 276 assertions with the real gh. All of them also pass with a
+  Turkish locale. Before the change that run had 8 failures and 4 errors. The run
+  in the clean environment passed before this change.
+- Open problems: the clean environment was on macOS, so it does not replace a run
+  on Linux.
+- Commit: merged to local `main`. Not pushed.
+- Next: a last review of both repositories.
 
 ## Interval 20: docstrings against requests (2026-12-17)
 

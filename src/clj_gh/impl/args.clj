@@ -1,7 +1,13 @@
 (ns clj-gh.impl.args
   "Pure functions from options to gh argument vectors."
   (:require [clojure.string :as str])
-  (:import [java.net URLEncoder]))
+  (:import [java.net URLEncoder]
+           [java.util Locale]))
+
+(defn- upper-case
+  "`str/upper-case` uses the language of the user. In Turkish, i does not become I."
+  [s]
+  (.toUpperCase ^String s Locale/ROOT))
 
 (defn- text [v]
   (if (keyword? v) (subs (str v) 1) (str v)))
@@ -57,7 +63,7 @@
   "Arguments for `gh api`. The method is always explicit, because gh changes
   its default when a request has a body."
   [{:keys [path method query headers host] :or {method :get} :as opts}]
-  (-> ["api" (str "--method=" (str/upper-case (name method)))]
+  (-> ["api" (str "--method=" (upper-case (name method)))]
       (into (for [[k v] (sort headers)] (str "--header=" k ": " v)))
       (cond->
        host (conj (str "--hostname=" host))
@@ -269,7 +275,7 @@
   [{:keys [number event body commit-oid] :as opts}]
   (assoc (repo-api opts (str "pulls/" number "/reviews"))
          :method :post
-         :body (cond-> {:event (str/upper-case (native-enum event))}
+         :body (cond-> {:event (upper-case (native-enum event))}
                  body (assoc :body body)
                  commit-oid (assoc :commit_id commit-oid))))
 
