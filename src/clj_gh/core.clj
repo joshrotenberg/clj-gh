@@ -257,9 +257,11 @@
   - `:labels` vector of names. An issue must have all of them.
   - `:assignee`, `:author`, `:mention` logins. `\"@me\"` is the current user.
   - `:milestone` number or title
-  - `:search` GitHub search query
+  - `:search` GitHub search query. With words in it, the best match is first. Add
+    `sort:created-desc` for the newest first.
   - `:limit` maximum number of issues (default: gh's, which is 30). When the
-    result has this many issues, there can be more.
+    result has this many issues, there can be more. With `:search` or a filter,
+    GitHub returns at most 1000.
   - `:fields` vector of fields to return
 
   Returns a vector of maps with the requested fields. The default is every field
@@ -323,7 +325,7 @@
          :additions :deletions :changed-files]))
 
 (defn pr-list
-  "List the pull requests of a repository, newest first.
+  "List the pull requests of a repository, newest first, as in `issue-list`.
 
   - `:state` `:open`, `:closed`, `:merged` or `:all` (default: gh's, which is
     open). `:closed` includes merged ones.
@@ -455,7 +457,9 @@
          resource/parse-one resource/repo-fields fields))
 
 (defn repo-list
-  "List the repositories of a user or organization, last pushed first.
+  "List the repositories of a user or organization, last pushed first. With
+  `:archived?`, `:language`, `:topics` or internal visibility, GitHub's search
+  decides the order, which is only roughly the last change first.
 
   - `:owner` login (default: the current user)
   - `:visibility` `:public`, `:private` or `:internal`
@@ -665,7 +669,7 @@
   - `:title` (required)
   - `:body` Markdown (default: empty). Templates of the repository do not apply.
   - `:labels`, `:assignees` vectors of names. `\"@me\"` is the current user.
-  - `:milestone` title
+  - `:milestone` title of an open milestone
 
   Returns `:number` and `:url`. Throws `:not-found` when a label, a person or the
   milestone does not exist, and `:unsupported-setting` when the user enabled
@@ -697,7 +701,7 @@
   - `:title`, `:body` new text. An empty body is allowed.
   - `:add-labels`, `:remove-labels`, `:add-assignees`, `:remove-assignees`
     vectors of names. `\"@me\"` is the current user.
-  - `:milestone` title, or nil to remove it
+  - `:milestone` title of an open milestone, or nil to remove it
 
   At least one change is required. Returns `:number` and `:url`. gh uses several
   requests, so after an error some of the changes can be made. The number of a
@@ -781,12 +785,13 @@
   - `:maintainer-edit?` let maintainers push to a branch in a fork (default: true)
   - `:labels`, `:assignees`, `:reviewers` vectors of names. A team is
     `\"org/team\"`.
-  - `:milestone` title
+  - `:milestone` title of an open milestone
 
   Returns `:number` and `:url`. Throws `:conflict` when the branches have an open
-  pull request, and `:unsupported-setting` as `issue-create!` does. gh sets labels, people and the milestone after it creates the
-  pull request. When that fails, the error data has the pull request as
-  `:created`. Use `pr-edit!` then. After `:timeout` or `:unavailable` without
+  pull request, and `:unsupported-setting` as `issue-create!` does.
+
+  gh sets labels, people and the milestone after it creates the pull request. When
+  that fails, the error data has the pull request as `:created`. Use `pr-edit!` then. After `:timeout` or `:unavailable` without
   `:created` the pull request can exist."
   {:malli/schema [:=> [:cat schema/PrCreateOptions] schema/PrRef]}
   [{:keys [body] :or {body ""} :as opts}]

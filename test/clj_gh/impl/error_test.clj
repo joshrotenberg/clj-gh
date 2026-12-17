@@ -17,6 +17,10 @@
     "error connecting to nope.invalid\ncheck your internet connection or https://githubstatus.com" :unavailable
     "Get \"https://api.github.com/user\": proxyconnect tcp: dial tcp 127.0.0.1:1: connect: connection refused" :unavailable
     "gh: Server Error (HTTP 502)" :unavailable
+    ;; The other GraphQL client of gh.
+    "non-200 OK status code: 401 Unauthorized body: \"{\\\"message\\\":\\\"Bad credentials\\\"}\"" :unauthenticated
+    "API call failed: non-200 OK status code: 429 Too Many Requests body: \"\"" :rate-limited
+    "failed to update https://github.com/a/b/issues/1: non-200 OK status code: 502 Bad Gateway body: \"<html>HTTP 404\"" :unavailable
     ;; The connection ended after the request was sent.
     "Post \"https://api.github.com/graphql\": EOF" :unavailable
     "unexpected EOF" :unavailable
@@ -65,4 +69,10 @@
                        :secrets ["unused-secret"]}))))
   (is (= "real reason"
          (error/summary {:err "hint: try something else\ngh: real reason\n" :exit 1})))
+  (testing "the response is not part of the message"
+    (are [body message] (= message
+                           (error/summary {:exit 1 :err (str "API call failed: non-200 OK status code: 502 Bad Gateway body: "
+                                                             (pr-str body) "\n")}))
+      "{\"message\":\"Server Error\"}" "API call failed: HTTP 502: Server Error"
+      "<html>long text</html>" "API call failed: HTTP 502"))
   (is (= "gh exited with status 3" (error/summary {:err "\n" :exit 3}))))

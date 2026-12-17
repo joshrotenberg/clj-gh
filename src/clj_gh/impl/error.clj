@@ -23,9 +23,18 @@
               cause))))
 
 (defn http-status
-  "The HTTP status that gh reported on stderr, or nil."
+  "The HTTP status that gh reported on stderr, or nil. gh has two forms of this
+  text, because some of its commands use another GraphQL client."
   [err]
-  (some-> (re-find #"\bHTTP (\d{3})\b" err) second parse-long))
+  (some-> (re-find #"\b(?:HTTP|non-200 OK status code:) (\d{3})\b" err) second parse-long))
+
+(defn- short-status
+  "The second form has the whole response as a quoted string. Keep its message."
+  [line]
+  (str/replace line #"non-200 OK status code: (\d{3}).*"
+               (fn [[text status]]
+                 (let [[_ message] (re-find #"\\\"message\\\": ?\\\"([^\"\\]+)" text)]
+                   (cond-> (str "HTTP " status) message (str ": " message))))))
 
 (def ^:private editor-setting
   "gh refuses to create an issue or a pull request without a terminal when the user
@@ -109,7 +118,7 @@
       (str "gh cannot do this without a terminal while prefer_editor_prompt is "
            "enabled. Nothing was sent. Change it with "
            "`gh config set prefer_editor_prompt disabled`")
-      :else (str/replace line #"^(?:gh|GraphQL): " ""))))
+      :else (short-status (str/replace line #"^(?:gh|GraphQL): " "")))))
 
 (defn command-error
   "The exception for a gh command that exited with a failure status.

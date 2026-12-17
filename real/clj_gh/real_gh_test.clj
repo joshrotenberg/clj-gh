@@ -22,6 +22,7 @@
 (def ^:private answers
   "Data for each GraphQL operation that gh uses, by name."
   {"UserCurrent" {:viewer {:login "me"}}
+   "SearchType_enumValues" {:SearchType {:enumValues [{:name "ISSUE"} {:name "ISSUE_ADVANCED"}]}}
    "IssueRepositoryInfo" {:repository repository}
    "RepositoryInfo" {:repository repository}
    "RepositoryLabelList" {:repository {:labels (nodes {:id "L1" :name "bug"}
@@ -64,6 +65,8 @@
         answer (get (merge answers changed) operation)]
     (cond
       (not= "/graphql" target) (get changed [method target] {:status 404 :body {:message "Not Found"}})
+      ;; The whole response, and not only its data.
+      (:response answer) (:response answer)
       (= :close answer) :close
       (= :unknown answer)
       {:body {:data {} :errors [{:type "NOT_FOUND"
@@ -247,3 +250,43 @@
                                                 :description nil :default false}}}
                        gh/label-edit! {:name name :color "ffffff"})))
         name)))
+
+(deftest a-change-is-sent-once
+  (doseq [[response kind] {:close :unavailable
+                           {:status 502 :body {}} :unavailable
+                           {:status 503 :body {}} :unavailable
+                           {:status 429 :body {:message "slow down"}} :rate-limited
+                           {:status 403 :body {:message "You have exceeded a secondary rate limit"}}
+                           :rate-limited}
+          [f opts changed] [[gh/issue-create! {:title "t"} {"IssueCreate" {:response response}}]
+                            [gh/issue-comment! {:number 12 :body "b"} {"CommentCreate" {:response response}}]
+                            [gh/issue-close! {:number 12} {"IssueClose" {:response response}}]
+                            [gh/issue-edit! {:number 12 :title "x"} {"IssueUpdate" {:response response}}]
+                            [gh/pr-ready! {:number 13} {"PullRequestReadyForReview" {:response response}}]
+                            [gh/pr-edit! {:number 13 :title "x"} {"PullRequestUpdate" {:response response}}]
+                            [gh/pr-close! {:number 13} {"PullRequestClose" {:response response}}]
+                            [gh/pr-review! {:number 13 :event :approve}
+                             {[:post "/repos/me/app/pulls/13/reviews"] response}]]]
+    (let [{:keys [error sent]} (run changed f opts)]
+      (is (= [kind 1] [(:kind error) (count sent)]) (pr-str response opts)))))
+
+(deftest order-of-lists
+  ;; The docstrings describe the order. It depends on the query that gh chooses.
+  (let [query (fn [f opts]
+                (let [{:keys [env requests stop!]} (server/start! #(respond {} %))]
+                  (try (failure #(f (merge {:env env :timeout-ms 20000} opts)))
+                       (let [{:strs [query variables]} (:body (last @requests))]
+                         (or (get variables "query") (get variables "q")
+                             (second (re-find #"orderBy: ?\{ ?field: (\w+, direction: \w+)" query))))
+                       (finally (stop!)))))]
+    (are [f opts expected] (= expected (query f (if (= f gh/repo-list) opts (assoc opts :repo "me/app"))))
+      gh/issue-list {} "CREATED_AT, direction: DESC"
+      gh/issue-list {:search "hang sort:created-desc"}
+      "( hang sort:created-desc ) repo:me/app state:open type:issue"
+      gh/pr-list {:state :closed} "CREATED_AT, direction: DESC"
+      gh/pr-list {:draft? true} "draft:true repo:me/app state:open type:pr"
+      gh/repo-list {:owner "me" :fork? false :visibility :public} "PUSHED_AT, direction: DESC"
+      gh/repo-list {:owner "me" :visibility :internal}
+      "sort:updated-desc fork:true is:internal user:me"
+      gh/repo-list {:owner "me" :archived? false :language "Go" :topics ["x"]}
+      "sort:updated-desc archived:false fork:true language:Go topic:x user:me")))

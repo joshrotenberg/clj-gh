@@ -13,6 +13,41 @@ Newest interval first. The remaining work list is at the top.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
 
+## Interval 20: docstrings against requests (2026-12-17)
+
+- Library: clj-gh
+- Objective: the docstrings say what gh really does, for claims that a test with
+  the real gh can check.
+- Acceptance: tests for "the request is sent once" and for the order of lists.
+  Docstrings that are wrong are corrected.
+- Implemented: two tests, changes in the docstrings, and the correction of the
+  first item below.
+- Found:
+  - gh has a second text for HTTP errors, `non-200 OK status code: 502`, which the
+    library did not know. A login that expired, a rate limit and a server error
+    were `:command-failed` without `:http-status` for `issue-comment!`, and for
+    closing, editing and marking as ready. They have the right kind now, and the
+    message does not contain the whole response.
+  - gh sends a change once, also after a lost connection, HTTP 403, 429, 502 and
+    503.
+  - `issue-list` and `pr-list` were documented as newest first. With words in
+    `:search` the best match is first, so `:limit` can leave out new ones. The
+    docstring now gives `sort:created-desc`, which restores the order.
+  - `repo-list` has another order with `:archived?`, `:language`, `:topics` and
+    internal visibility.
+  - A milestone must be open for `issue-create!`, `pr-create!` and the edits.
+  - gh keeps some answers in a cache on disk. The tests with the local server had
+    written three entries to the cache of the user, under the dummy token, so they
+    did not affect the user's own calls. They are deleted, and the tests now use a
+    temporary directory for the cache.
+- Verification: `bb ci` passes. 90 tests with 2538 assertions on both runtimes,
+  and 10 tests with 276 assertions with gh 2.107.0. The order was also compared
+  with real lists of cli/cli, read only.
+- Open problems: the limit of 1000 results of a search is from the documentation
+  of GitHub, and was not tested.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: a last review of both repositories.
+
 ## Interval 19: releases and workflow runs with the real gh (2026-12-17)
 
 - Library: clj-gh

@@ -85,7 +85,10 @@
     (in-thread #(while true
                   (let [channel (.accept server)]
                     (in-thread (fn [] (answer! channel handler requests))))))
-    {:env {"GH_CONFIG_DIR" (str dir) "GH_TOKEN" "dummy-token" "GH_HOST" "github.com"}
+    ;; gh keeps some answers in a cache on disk. It must not be the user's.
+    {:env (into {"GH_CONFIG_DIR" (str dir) "GH_TOKEN" "dummy-token" "GH_HOST" "github.com"}
+                (map #(vector % (str dir)))
+                ["XDG_CACHE_HOME" "XDG_STATE_HOME" "XDG_DATA_HOME"])
      :requests requests
      :stop! #(do (.close server)
                  (run! io/delete-file (reverse (file-seq dir))))}))
