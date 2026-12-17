@@ -22,6 +22,24 @@ Plan for 0.1.0. There are no new features in it.
 - CI passes on Linux and macOS.
 - There is no license file.
 
+## Interval 26: credentials in headers and arguments (2026-12-17)
+
+- Library: clj-gh
+- Objective: a credential that a caller passes in a request header does not come
+  back in error data or `exec` results. Finding P0-3 of the review of 2026-12-17.
+- Acceptance: canaries in a custom header, an authorization header, the
+  environment, an error message and a response body are absent from error data.
+  `exec` returns them in neither `:args` nor `:err`. `gh config get oauth_token`
+  does not run.
+- Implemented: `redact/header-secrets`, `redact/redact-args`, the refusal of
+  `config get` of a token, and redaction of `exec` arguments and stderr.
+- Verification: 99 tests with 2672 assertions on Babashka. clj-kondo and cljfmt are clean.
+- Open problems: a gh alias that prints a token is still not detected. A
+  credential in an argument other than a header is only removed when it has the
+  format of a GitHub token.
+- Commit: pull request.
+- Next: P0-2, effect metadata.
+
 ## Interval 25: checks of a known commit (2026-12-17)
 
 - Library: clj-gh

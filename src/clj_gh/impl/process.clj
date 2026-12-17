@@ -55,11 +55,11 @@
   "Run gh and return `{:args :exit :out :err :secrets}` with any exit status.
 
   `opts` takes the common options, `:args` and `:in`. Throws when the process
-  cannot start or exceeds `:timeout-ms`. `:secrets` holds known token values
-  for redaction. A caller must remove it."
+  cannot start or exceeds `:timeout-ms`. `:secrets` holds known token values,
+  from the environment and from request headers, for redaction. A caller must remove it."
   [op {:keys [cwd args timeout-ms] :as opts}]
   (let [env (environment (into {} (System/getenv)) opts)
-        secrets (redact/secrets env)
+        secrets (into (redact/secrets env) (redact/header-secrets args))
         process (start op (update opts :program #(or % "gh")) env secrets)
         result (if timeout-ms
                  (deref process timeout-ms ::timeout)

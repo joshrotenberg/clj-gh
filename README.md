@@ -298,9 +298,11 @@ GitHub answers 404 for a private resource that the account cannot see, so
 
 ### Credentials
 
-gh does the authentication. Tokens are removed from errors and from the output
-of `gh auth` commands, and `exec` refuses `gh auth token`. The output of other
-commands is returned unchanged.
+gh does the authentication. Tokens, and the values of request headers other
+than `Accept`, `Content-Type` and `X-GitHub-Api-Version`, are removed from errors,
+from the output of `gh auth` commands, and from the arguments and stderr of
+`exec`. `exec` refuses `gh auth token` and `gh config get` of a token. The output
+of other commands is returned unchanged.
 
 ### Contracts
 

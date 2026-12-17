@@ -58,8 +58,10 @@
   - `:in` text for standard input
   - `:check?` throw when the exit status is not zero (default true)
 
-  Returns `{:args :exit :out :err}`. The output of `gh auth` commands has
-  credentials removed, and `gh auth token` is refused with `:invalid-options`."
+  Returns `{:args :exit :out :err}`. Credentials are removed from `:args`, from
+  `:err` and from the output of `gh auth` commands. Other output is unchanged.
+  Commands that print a credential, such as `gh auth token`, are refused with
+  `:invalid-options`."
   {:malli/schema [:=> [:cat schema/ExecOptions] schema/ExecResult]}
   [{:keys [args] :as opts}]
   (error/check-options! :exec schema/ExecOptions opts)
@@ -70,10 +72,10 @@
   (let [run (if (:check? opts true) process/run-ok process/run)
         {:keys [secrets] :as result}
         (run :exec (assoc (common opts) :args args :in (:in opts)))]
-    (cond-> (dissoc result :secrets)
-      (redact/auth-command? args)
-      (-> (update :out #(redact/redact secrets %))
-          (update :err #(redact/redact secrets %))))))
+    (cond-> (-> (dissoc result :secrets)
+                (update :args #(redact/redact-args secrets %))
+                (update :err #(redact/redact secrets %)))
+      (redact/auth-command? args) (update :out #(redact/redact secrets %)))))
 
 (defn- encode-body [op path body]
   (try

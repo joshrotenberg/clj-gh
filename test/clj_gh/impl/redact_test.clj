@@ -28,4 +28,25 @@
     ["auth" "git-credential" "get"] true
     ["auth" "status"] false
     ["search" "issues" "auth" "token"] false
+    ["config" "get" "oauth_token" "-h" "github.com"] true
+    ["config" "get" "-h" "github.com" "oauth_token"] true
+    ["config" "get" "git_protocol"] false
+    ["config" "set" "editor" "token"] false
     [] false))
+
+(deftest header-secrets
+  (is (= ["k3y-from-header" "another-secret"]
+         (redact/header-secrets ["api" "--header=X-Api-Key: k3y-from-header"
+                                 "-H" "Cookie: another-secret"
+                                 "--header=Accept: application/vnd.github.raw+json"
+                                 "--header=X-Short: abc"
+                                 "x-api-key: not-a-header-argument"]))))
+
+(deftest redact-args
+  (is (= ["api" "--header=X-Api-Key: REDACTED" "-H" "Authorization: REDACTED"
+          "--header" "x-short: REDACTED" "--header=Accept: text/plain"
+          "-HCookie: REDACTED" "REDACTED" "path/REDACTED"]
+         (redact/redact-args ["s3cret-value"]
+                             ["api" "--header=X-Api-Key: k3y" "-H" "Authorization: Bearer abc"
+                              "--header" "x-short: 1" "--header=Accept: text/plain"
+                              "-HCookie: c" "ghp_abc123" "path/s3cret-value"]))))

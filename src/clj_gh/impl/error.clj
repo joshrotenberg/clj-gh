@@ -16,7 +16,7 @@
          data (dissoc data :secrets)]
      (ex-info message
               (merge (cond-> data
-                       (:args data) (update :args #(mapv clean %))
+                       (:args data) (update :args #(redact/redact-args secrets %))
                        (:out data) (update :out clean)
                        (:err data) (update :err clean))
                      {:type :clj-gh/error :kind kind :op op :message message})

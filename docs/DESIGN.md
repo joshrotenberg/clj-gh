@@ -36,12 +36,19 @@ conventions in both projects.
 
 ## Credentials
 
-- Known token values from the environment, strings in GitHub's token formats,
-  authorization headers and URL credentials are removed from all error data.
-- The same applies to the output of `gh auth` commands. Commands that exist to
-  print a credential are refused.
+- Known token values from the environment, values of request headers,
+  strings in GitHub's token formats, authorization headers and URL credentials
+  are removed from all error data.
+- Every request header can hold a credential, except `Accept`, `Content-Type`
+  and `X-GitHub-Api-Version`. Their values are replaced in arguments that the
+  library returns, whatever their length. Values of 8 characters or more are
+  also removed from any other text of the same call.
+- The same applies to the output of `gh auth` commands, and to the arguments
+  and stderr of `exec`. Commands that exist to print a credential are refused:
+  `gh auth token`, `gh auth git-credential` and `gh config get` of a token.
 - The output of other commands is not changed, because silent edits to issue
   text or file content would be wrong data.
+- Credentials belong in gh's own login or in `GH_TOKEN`, not in arguments.
 - `auth-status` copies known keys only.
 
 ## JSON
