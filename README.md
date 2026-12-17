@@ -182,7 +182,7 @@ Every operation takes one map. These options are common to all of them:
 | `:cwd` | Directory to run in | The directory of this process |
 | `:env` | Environment variables to add | None |
 | `:program` | gh executable | `"gh"` |
-| `:timeout-ms` | Stop gh after this long | No limit |
+| `:timeout-ms` | Stop gh after this long | No limit. gh itself can wait for minutes when a server does not answer |
 
 ### REST API
 

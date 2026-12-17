@@ -59,11 +59,11 @@
 (defn- operation [{{:strs [query]} :body}]
   (some->> query (re-find #"(query|mutation)\s+(\w+)") rest vec))
 
-(defn- respond [changed {:keys [target] :as request}]
+(defn- respond [changed {:keys [method target] :as request}]
   (let [[_ operation] (operation request)
         answer (get (merge answers changed) operation)]
     (cond
-      (not= "/graphql" target) (get changed target {:status 404 :body {:message "Not Found"}})
+      (not= "/graphql" target) (get changed [method target] {:status 404 :body {:message "Not Found"}})
       (= :close answer) :close
       (= :unknown answer)
       {:body {:data {} :errors [{:type "NOT_FOUND"
@@ -170,8 +170,80 @@
     (let [oid (apply str (repeat 40 "a"))
           target "/repos/me/app/pulls/13/merge"]
       (is (= {:value {:oid oid} :sent [[:put target {"merge_method" "squash" "sha" oid}]]}
-             (run {target {:body {:sha oid :merged true :message "ok"}}}
+             (run {[:put target] {:body {:sha oid :merged true :message "ok"}}}
                   gh/pr-merge! {:number 13 :method :squash :head-oid oid})))
       (is (= :conflict
-             (:kind (:error (run {target {:status 409 :body {:message "Head branch was modified."}}}
+             (:kind (:error (run {[:put target] {:status 409 :body {:message "Head branch was modified."}}}
                                  gh/pr-merge! {:number 13 :method :squash :head-oid oid}))))))))
+
+(deftest releases
+  (let [url "https://github.com/me/app/releases/tag/v1"
+        path "/repos/me/app/releases"
+        release {:id 7 :tag_name "v1" :html_url url :assets []}
+        ok {:value {:tag-name "v1" :url url}}
+        create {[:post path] {:status 201 :body release}}
+        edit {[:get (str path "/tags/v1")] {:body release}
+              [:patch (str path "/7")] {:body release}}
+        new-tag {"tag_name" "v1" "target_commitish" "main"}]
+    (are [changed f opts sent] (= (assoc ok :sent [sent]) (run changed f (assoc opts :tag "v1")))
+      create gh/release-create! {:target "main" :name "-One" :body "n\n☃"}
+      [:post path (assoc new-tag "name" "-One" "body" "n\n☃" "draft" false "prerelease" false)]
+      create gh/release-create! {:target "main" :generate-notes? true :draft? true
+                                 :prerelease? true :latest? false}
+      [:post path (assoc new-tag "generate_release_notes" true "draft" true "prerelease" true
+                         "make_latest" "false")]
+      edit gh/release-edit! {:name "Two" :draft? false}
+      [:patch (str path "/7") {"tag_name" "v1" "name" "Two" "draft" false}]
+      edit gh/release-edit! {:body ""}
+      [:patch (str path "/7") {"tag_name" "v1" "body" ""}])
+    (testing "without :target the tag must exist"
+      (let [{:keys [error sent]} (run {"RepositoryFindRef" {:repository {:ref nil}}}
+                                      gh/release-create! {:tag "v1"})]
+        (is (= [:not-found []] [(:kind error) sent]))))
+    (testing "errors"
+      (are [kind changed f opts] (= kind (:kind (:error (run changed f (assoc opts :tag "v1")))))
+        :conflict {[:post path] {:status 422
+                                 :body {:message "Validation Failed"
+                                        :errors [{:resource "Release" :field "tag_name"
+                                                  :code "already_exists"}]}}}
+        gh/release-create! {:target "main"}
+        :unavailable {[:post path] :close} gh/release-create! {:target "main"}
+        :not-found {"RepositoryReleaseByTag" {:repository {:release nil}}}
+        gh/release-edit! {:name "x"}))))
+
+(deftest workflow-run
+  (let [path "/repos/me/app/actions/workflows/"
+        target (str path "5/dispatches")
+        run-it (fn [response opts]
+                 (run {[:get (str path "ci.yml")]
+                       {:body {:id 5 :name "CI" :path ".github/workflows/ci.yml" :state "active"}}
+                       [:post target] response}
+                      gh/workflow-run! (merge {:workflow "ci.yml" :ref "main"} opts)))]
+    (testing "the inputs are text, also when gh could read them as something else"
+      (is (= {:value {:run-id 99 :url "https://github.com/me/app/actions/runs/99"}
+              :sent [[:post target {"ref" "main" "return_run_details" true
+                                    "inputs" {"a" "-x ☃" "b" "@file" "c" "true"}}]]}
+             (run-it {:body {:workflow_run_id 99
+                             :html_url "https://github.com/me/app/actions/runs/99"}}
+                     {:inputs {"a" "-x ☃" "b" "@file" "c" "true"}}))))
+    (is (nil? (:value (run-it {:status 204} {}))) "GitHub does not name the run")
+    (is (= :invalid-request
+           (:kind (:error (run-it {:status 422 :body {:message "Workflow does not have 'workflow_dispatch' trigger"}}
+                                  {})))))
+    (is (= :unavailable (:kind (:error (run-it :close {})))))))
+
+(deftest empty-text
+  (are [f operation more] (= "" (get (input (:sent (run {} f (merge {:body ""} more))) operation)
+                                     "body"))
+    gh/issue-edit! "IssueUpdate" {:number 12}
+    gh/pr-edit! "PullRequestUpdate" {:number 13}))
+
+(deftest names-in-a-path
+  (doseq [[name encoded] {"help wanted" "help%20wanted" "a/b" "a%2Fb" "50%?" "50%25%3F"
+                          "a+b" "a%2Bb" "☃#1" "%E2%98%83%231"}
+          :let [target (str "/repos/me/app/labels/" encoded)]]
+    (is (= [[:patch target {"color" "ffffff"}]]
+           (:sent (run {[:patch target] {:body {:id 1 :name name :color "ffffff"
+                                                :description nil :default false}}}
+                       gh/label-edit! {:name name :color "ffffff"})))
+        name)))

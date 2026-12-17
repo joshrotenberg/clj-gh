@@ -4,8 +4,7 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Tests with the real gh for the release and workflow mutations.
-2. Review of the whole API and the documentation before a first release.
+1. Review of the whole API and the documentation before a first release.
 
 ## For the owner
 
@@ -13,6 +12,25 @@ Newest interval first. The remaining work list is at the top.
   repository made for that purpose.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 19: releases and workflow runs with the real gh (2026-12-17)
+
+- Library: clj-gh
+- Objective: the same check as in interval 18 for the other mutations that are gh
+  commands, and for text that gh could change on the way.
+- Acceptance: tests compare the requests for `release-create!`, `release-edit!` and
+  `workflow-run!`, with their options and errors. An empty body clears the text.
+  Names with a slash, a space, `%`, `+`, `#` and `☃` stay correct in a path.
+- Implemented: four tests. The local server has a thread for each connection now,
+  because gh opens connections that it does not use. With one thread,
+  `gh release edit` waited for an answer without end.
+- Found: no error in the library. gh waited more than three minutes for a server
+  that did not answer, so the README now says this at `:timeout-ms`.
+- Verification: `bb ci` passes. 90 tests with 2533 assertions on both runtimes,
+  and 8 tests with 88 assertions with gh 2.107.0. These passed 40 times in a row.
+- Open problems: as in interval 18, the answers are hand-written.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: review of the clj-gh docstrings against the requests that gh sends.
 
 ## Interval 18: mutations with the real gh (2026-12-17)
 

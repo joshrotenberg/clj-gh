@@ -61,6 +61,13 @@
             (run! #(.write out ^bytes %) (response-bytes response))
             (.flush out)))))))
 
+(defn- in-thread
+  "Run `f` in a daemon thread until it returns or a connection closes."
+  [f]
+  (doto (Thread. #(try (f) (catch java.io.IOException _)))
+    (.setDaemon true)
+    .start))
+
 (defn start!
   "Answer requests with `handler`, a function from a request to
   `{:status :body}` or `:close`. Returns `:env` for gh, `:requests` and `:stop!`."
@@ -74,10 +81,10 @@
         requests (atom [])]
     (spit (io/file dir "config.yml")
           (str "version: \"1\"\ntelemetry: disabled\nhttp_unix_socket: " socket "\n"))
-    (doto (Thread. #(try (while true (answer! (.accept server) handler requests))
-                         (catch java.io.IOException _)))
-      (.setDaemon true)
-      .start)
+    ;; A thread for each connection, because gh opens some that it does not use.
+    (in-thread #(while true
+                  (let [channel (.accept server)]
+                    (in-thread (fn [] (answer! channel handler requests))))))
     {:env {"GH_CONFIG_DIR" (str dir) "GH_TOKEN" "dummy-token" "GH_HOST" "github.com"}
      :requests requests
      :stop! #(do (.close server)
