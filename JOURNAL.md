@@ -4,8 +4,8 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Inspection: pull requests and reviews, diffs and changed files, checks and
-   workflow runs, repositories, labels, milestones, releases, search.
+1. Inspection: workflow runs, repositories, labels, milestones, releases,
+   search.
 2. Mutations: issues, comments, labels, assignments, pull requests, reviews,
    merges, milestones, releases, workflow dispatch.
 3. Contract review: generative tests for parsers and output contracts,
@@ -15,6 +15,26 @@ Newest interval first. The remaining work list is at the top.
 
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 5: pull requests (2026-12-17)
+
+- Library: clj-gh
+- Objective: read pull requests with their reviews, files, diff and checks.
+- Acceptance: open, merged and draft pull requests are distinct. Renamed files
+  have their original path. All pages of files are read. Failed checks and no
+  checks are results, and a missing pull request is an error.
+- Implemented: `pr-list`, `pr-view`, `pr-reviews`, `pr-files`, `pr-diff` and
+  `pr-checks`.
+- Verification: `bb ci` passes on both runtimes. 46 tests with 495 assertions.
+  `bb live-test` passes (6 tests, read only). It compares the file count and the
+  added lines with the totals of the pull request.
+- Open problems: review requests for teams, failed checks and pending checks were
+  tested only with fixtures written by hand. Review comments on lines of code
+  have no operation yet; use `api-pages`.
+- Decisions: files come from the REST API. Failed checks are data.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: remotes, worktrees and configuration in clj-git. Then repositories,
+  workflow runs and releases here.
 
 ## Interval 4: issues (2026-12-16)
 

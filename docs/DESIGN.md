@@ -61,6 +61,10 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
   absent, and one that GitHub has no value for is nil.
 - A result never has fewer fields than requested. Missing JSON is a
   `:parse-failed` error.
+- `pr-files` uses the REST API, because `gh pr view --json files` has no original
+  path for renamed files. Its status names are those of clj-git.
+- `gh pr checks` fails when there are no checks. `pr-checks` returns an empty
+  vector.
 - Defaults that limit a result, such as 30 items, are gh's own.
 - A table in `impl/resource.clj` defines the fields of each resource. A test
   compares it with the schema.

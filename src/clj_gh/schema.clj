@@ -250,6 +250,129 @@
 
 (def Comments [:vector Comment])
 
+;; Pull requests
+
+(def PrField
+  [:enum :additions :assignees :author :base-ref-name :base-ref-oid :body
+   :changed-files :closed-at :comments :created-at :cross-repository? :deletions
+   :draft? :head-ref-name :head-ref-oid :head-repository :id :labels
+   :maintainer-can-modify? :merge-commit :merge-state-status :mergeable
+   :merged-at :merged-by :milestone :number :review-decision :review-requests
+   :reviews :state :title :updated-at :url])
+
+(def PrListOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:state {:optional true} [:enum :open :closed :merged :all]]
+   [:labels {:optional true} [:vector {:min 1} [:and Arg [:string {:min 1}]]]]
+   [:assignee {:optional true} Arg]
+   [:author {:optional true} Arg]
+   [:base {:optional true} Arg]
+   [:head {:optional true} Arg]
+   [:draft? {:optional true} :boolean]
+   [:search {:optional true} Arg]
+   [:limit {:optional true} Limit]
+   [:fields {:optional true} [:vector {:min 1} PrField]]))
+
+(def PrViewOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:number ItemNumber]
+   [:fields {:optional true} [:vector {:min 1} PrField]]))
+
+(def PrOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:number ItemNumber]))
+
+(def ReviewRequest
+  [:or
+   [:map [:type [:= :user]] [:login :string]]
+   [:map [:type [:= :team]] [:name :string] [:slug :string]]])
+
+(def Review
+  "`:submitted-at` is nil for a review that is not submitted."
+  [:map
+   [:id :string]
+   [:author [:maybe User]]
+   [:author-association [:maybe :keyword]]
+   [:state :keyword]
+   [:body :string]
+   [:submitted-at [:maybe Time]]
+   [:commit-oid [:maybe :string]]])
+
+(def Reviews [:vector Review])
+
+(def Pr
+  "Holds the requested fields."
+  [:map {:closed true}
+   [:additions {:optional true} :int]
+   [:assignees {:optional true} [:vector User]]
+   [:author {:optional true} [:maybe User]]
+   [:base-ref-name {:optional true} :string]
+   [:base-ref-oid {:optional true} :string]
+   [:body {:optional true} :string]
+   [:changed-files {:optional true} :int]
+   [:closed-at {:optional true} [:maybe Time]]
+   [:comments {:optional true} [:vector Comment]]
+   [:created-at {:optional true} Time]
+   [:cross-repository? {:optional true} :boolean]
+   [:deletions {:optional true} :int]
+   [:draft? {:optional true} :boolean]
+   [:head-ref-name {:optional true} :string]
+   [:head-ref-oid {:optional true} :string]
+   [:head-repository {:optional true} [:maybe :string]]
+   [:id {:optional true} :string]
+   [:labels {:optional true} [:vector Label]]
+   [:maintainer-can-modify? {:optional true} :boolean]
+   [:merge-commit {:optional true} [:maybe :string]]
+   [:merge-state-status {:optional true} :keyword]
+   [:mergeable {:optional true} [:enum :mergeable :conflicting :unknown]]
+   [:merged-at {:optional true} [:maybe Time]]
+   [:merged-by {:optional true} [:maybe User]]
+   [:milestone {:optional true} [:maybe Milestone]]
+   [:number {:optional true} ItemNumber]
+   [:review-decision {:optional true} [:maybe :keyword]]
+   [:review-requests {:optional true} [:vector ReviewRequest]]
+   [:reviews {:optional true} Reviews]
+   [:state {:optional true} [:enum :open :closed :merged]]
+   [:title {:optional true} :string]
+   [:updated-at {:optional true} Time]
+   [:url {:optional true} :string]])
+
+(def Prs [:vector Pr])
+
+(def PrFile
+  "`:orig-path` is present for renamed and copied files."
+  [:map
+   [:path :string]
+   [:status [:enum :added :deleted :modified :renamed :copied :changed :unchanged]]
+   [:orig-path {:optional true} :string]
+   [:additions :int]
+   [:deletions :int]])
+
+(def PrFiles [:vector PrFile])
+
+(def PrChecksOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:number ItemNumber]
+   [:required? {:optional true} :boolean]))
+
+(def Check
+  [:map
+   [:name :string]
+   [:workflow [:maybe :string]]
+   [:event [:maybe :string]]
+   [:bucket [:enum :pass :fail :pending :skipping :cancel]]
+   [:state :keyword]
+   [:description [:maybe :string]]
+   [:url [:maybe :string]]
+   [:started-at [:maybe Time]]
+   [:completed-at [:maybe Time]]])
+
+(def Checks [:vector Check])
+
 ;; Errors
 
 (def ErrorKind

@@ -47,6 +47,22 @@
         (is (< 100 (count comments)))
         (is (m/validate schema/Comments comments))))))
 
+(deftest pull-requests
+  (let [opts {:repo "cli/cli" :timeout-ms 60000}
+        number (:number (first (gh/pr-list (assoc opts :state :merged :limit 1))))
+        pr-opts (assoc opts :number number)
+        pr (gh/pr-view (assoc pr-opts :fields (vec (rest schema/PrField))))
+        files (gh/pr-files pr-opts)]
+    (is (m/validate schema/Pr pr))
+    (is (= :merged (:state pr)))
+    (is (m/validate schema/PrFiles files))
+    (is (= (:changed-files pr) (count files)))
+    (is (= (:additions pr) (reduce + (map :additions files))))
+    (is (= (:reviews pr) (gh/pr-reviews pr-opts)))
+    (is (m/validate schema/Checks (gh/pr-checks pr-opts)))
+    (is (= [] (gh/pr-checks (assoc opts :number 1))))
+    (is (re-find #"^diff --git " (gh/pr-diff (assoc opts :number 1))))))
+
 (deftest missing-repository
   (let [data (try (gh/api {:path "repos/cli/no-such-repository-clj-gh"
                            :timeout-ms 30000})

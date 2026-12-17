@@ -87,6 +87,11 @@
            (when (contains? opts :body)
              (encode-body op [:body] (:body opts)))))
 
+(defn- api-pages* [op opts]
+  (let [result (apply gh op opts (into (args/api opts) ["--paginate" "--slurp"]))
+        pages (:value (parse/json (:out result)))]
+    (parsed op result (when (vector? pages) pages))))
+
 (defn api
   "Read from the GitHub REST API with a GET request.
 
@@ -126,10 +131,7 @@
   {:malli/schema [:=> [:cat schema/ApiOptions] schema/Pages]}
   [opts]
   (error/check-options! :api-pages schema/ApiOptions opts)
-  (let [result (apply gh :api-pages opts
-                      (into (args/api opts) ["--paginate" "--slurp"]))
-        pages (:value (parse/json (:out result)))]
-    (parsed :api-pages result (when (vector? pages) pages))))
+  (api-pages* :api-pages opts))
 
 (defn- graphql* [op {:keys [query variables operation-name] :as opts}]
   (let [body (encode-body op [:variables]
@@ -285,3 +287,123 @@
   (error/check-options! :issue-comments schema/IssueCommentsOptions opts)
   (:comments (fetch :issue-comments opts (args/issue-view opts)
                     resource/parse-one resource/issue-fields [:comments])))
+
+(def ^:private pr-list-fields
+  [:number :title :state :draft? :author :labels :assignees :milestone
+   :head-ref-name :base-ref-name :review-decision
+   :created-at :updated-at :closed-at :merged-at :url])
+
+(def ^:private pr-view-fields
+  (into pr-list-fields
+        [:body :head-ref-oid :base-ref-oid :head-repository :cross-repository?
+         :mergeable :merge-state-status :merge-commit :merged-by
+         :additions :deletions :changed-files]))
+
+(defn pr-list
+  "List the pull requests of a repository, newest first.
+
+  - `:state` `:open`, `:closed`, `:merged` or `:all` (default: gh's, which is
+    open). `:closed` includes merged ones.
+  - `:base`, `:head` branch names
+  - `:draft?` only drafts, or with false only others
+  - `:repo`, `:labels`, `:assignee`, `:author`, `:search`, `:limit` as in
+    `issue-list`
+  - `:fields` vector of fields to return
+
+  Returns a vector of maps with the requested fields. See
+  `clj-gh.schema/PrField` for all of them."
+  {:malli/schema [:=> [:cat schema/PrListOptions] schema/Prs]}
+  [{:keys [fields] :or {fields pr-list-fields} :as opts}]
+  (error/check-options! :pr-list schema/PrListOptions opts)
+  (fetch :pr-list opts (args/pr-list opts)
+         resource/parse-many resource/pr-fields fields))
+
+(defn pr-view
+  "Read one pull request.
+
+  - `:number` (required)
+  - `:repo` as in `issue-list`
+  - `:fields` vector of fields to return (default: those of `pr-list`, `:body`,
+    the commits, the merge state and the size)
+
+  GitHub computes `:mergeable` in the background. It is `:unknown` until then.
+  Throws `:not-found` when there is no such pull request."
+  {:malli/schema [:=> [:cat schema/PrViewOptions] schema/Pr]}
+  [{:keys [fields] :or {fields pr-view-fields} :as opts}]
+  (error/check-options! :pr-view schema/PrViewOptions opts)
+  (fetch :pr-view opts (args/pr-view opts)
+         resource/parse-one resource/pr-fields fields))
+
+(defn pr-reviews
+  "Read all reviews of a pull request, oldest first.
+
+  - `:number` (required)
+  - `:repo` as in `issue-list`
+
+  Returns a vector of maps with `:id`, `:author`, `:author-association`,
+  `:state` (such as `:approved` or `:changes-requested`), `:body`,
+  `:submitted-at` and `:commit-oid`. The comments of the conversation are in
+  `issue-comments`."
+  {:malli/schema [:=> [:cat schema/PrOptions] schema/Reviews]}
+  [opts]
+  (error/check-options! :pr-reviews schema/PrOptions opts)
+  (:reviews (fetch :pr-reviews opts (args/pr-view opts)
+                   resource/parse-one resource/pr-fields [:reviews])))
+
+(defn pr-files
+  "List the files that a pull request changes.
+
+  - `:number` (required)
+  - `:repo` as in `issue-list`
+
+  Returns a vector of maps with `:path`, `:status`, `:additions` and
+  `:deletions`, and `:orig-path` for renamed and copied files. GitHub returns at
+  most 3000 files. Compare with `:changed-files` of `pr-view`."
+  {:malli/schema [:=> [:cat schema/PrOptions] schema/PrFiles]}
+  [{:keys [number] :as opts}]
+  (error/check-options! :pr-files schema/PrOptions opts)
+  (into []
+        (comp cat (map resource/pr-file))
+        (api-pages* :pr-files
+                    (merge (common opts)
+                           (args/repo-api opts (str "pulls/" number "/files"))
+                           {:query {:per_page 100}}))))
+
+(defn pr-diff
+  "The changes of a pull request as diff text.
+
+  - `:number` (required)
+  - `:repo` as in `issue-list`
+
+  GitHub refuses very large diffs with HTTP status 406."
+  {:malli/schema [:=> [:cat schema/PrOptions] :string]}
+  [opts]
+  (error/check-options! :pr-diff schema/PrOptions opts)
+  (:out (apply gh :pr-diff opts (args/pr-diff opts))))
+
+(defn pr-checks
+  "List the checks of the latest commit of a pull request.
+
+  - `:number` (required)
+  - `:repo` as in `issue-list`
+  - `:required?` only the checks that are required to merge
+
+  Returns a vector of maps with `:name`, `:workflow`, `:event`, `:bucket`,
+  `:state`, `:description`, `:url`, `:started-at` and `:completed-at`. `:bucket`
+  is `:pass`, `:fail`, `:pending`, `:skipping` or `:cancel`. The vector is empty
+  when there are no checks. Failed checks are data, not an error."
+  {:malli/schema [:=> [:cat schema/PrChecksOptions] schema/Checks]}
+  [opts]
+  (error/check-options! :pr-checks schema/PrChecksOptions opts)
+  (let [fields (keys resource/check-fields)
+        args (conj (args/pr-checks opts)
+                   (resource/json-flag resource/check-fields fields))
+        {:keys [exit out err] :as result}
+        (process/run :pr-checks (assoc (common opts) :args args))]
+    (cond
+      ;; gh can exit with a failure status because of the state of the checks.
+      (or (zero? exit) (parse/json out))
+      (parsed :pr-checks result (resource/parse-many resource/check-fields fields out))
+
+      (re-find #"^no (?:required )?checks reported" err) []
+      :else (throw (error/command-error :pr-checks result)))))

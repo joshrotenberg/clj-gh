@@ -54,6 +54,26 @@ Add the library from a local checkout, in `deps.edn` or `bb.edn`:
 Without `:repo`, gh uses the repository in `:cwd`. `:fields` selects what to
 return. For GitHub's own data, use `api` or `graphql`.
 
+### Pull requests
+
+```clojure
+(gh/pr-list {:repo "cli/cli" :state :merged :base "trunk" :limit 10})
+(gh/pr-view {:repo "cli/cli" :number 1 :fields [:title :state :mergeable]})
+(gh/pr-reviews {:repo "cli/cli" :number 1})
+
+(gh/pr-files {:repo "cli/cli" :number 1})
+;; => [{:path "command/pr.go" :status :modified :additions 82 :deletions 0} ...]
+
+(gh/pr-diff {:repo "cli/cli" :number 1})
+;; => "diff --git a/command/pr.go b/command/pr.go\n..."
+
+(gh/pr-checks {:repo "cli/cli" :number 15365})
+;; => [{:name "build" :workflow "CI" :bucket :pass :state :success ...} ...]
+```
+
+Failed checks are part of the result, not an error. `issue-comments` also reads
+the conversation of a pull request.
+
 ### Common options
 
 Every operation takes one map. These options are common to all of them:

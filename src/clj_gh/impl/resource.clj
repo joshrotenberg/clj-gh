@@ -56,6 +56,81 @@
    :updated-at ["updatedAt" identity]
    :url ["url" identity]})
 
+(defn- time*
+  "gh prints year 1 for a time that is not set."
+  [s]
+  (when-not (or (str/blank? s) (str/starts-with? s "0001-01-01")) s))
+
+(defn- review-request [{:strs [__typename login name slug]}]
+  (if (= "Team" __typename)
+    {:type :team :name name :slug slug}
+    {:type :user :login login}))
+
+(defn- review [{:strs [id author authorAssociation state body submittedAt commit]}]
+  {:id id
+   :author (user author)
+   :author-association (enum authorAssociation)
+   :state (enum state)
+   :body body
+   :submitted-at (time* submittedAt)
+   :commit-oid (text (get commit "oid"))})
+
+(def pr-fields
+  {:additions ["additions" identity]
+   :assignees ["assignees" (each user)]
+   :author ["author" user]
+   :base-ref-name ["baseRefName" identity]
+   :base-ref-oid ["baseRefOid" identity]
+   :body ["body" identity]
+   :changed-files ["changedFiles" identity]
+   :closed-at ["closedAt" time*]
+   :comments ["comments" (each comment*)]
+   :created-at ["createdAt" identity]
+   :cross-repository? ["isCrossRepository" boolean]
+   :deletions ["deletions" identity]
+   :draft? ["isDraft" boolean]
+   :head-ref-name ["headRefName" identity]
+   :head-ref-oid ["headRefOid" identity]
+   ;; Null when the fork is deleted.
+   :head-repository ["headRepository" #(text (get % "nameWithOwner"))]
+   :id ["id" identity]
+   :labels ["labels" (each label)]
+   :maintainer-can-modify? ["maintainerCanModify" boolean]
+   :merge-commit ["mergeCommit" #(text (get % "oid"))]
+   :merge-state-status ["mergeStateStatus" enum]
+   :mergeable ["mergeable" enum]
+   :merged-at ["mergedAt" time*]
+   :merged-by ["mergedBy" user]
+   :milestone ["milestone" milestone]
+   :number ["number" identity]
+   :review-decision ["reviewDecision" enum]
+   :review-requests ["reviewRequests" (each review-request)]
+   :reviews ["reviews" (each review)]
+   :state ["state" enum]
+   :title ["title" identity]
+   :updated-at ["updatedAt" identity]
+   :url ["url" identity]})
+
+(def check-fields
+  {:bucket ["bucket" enum]
+   :completed-at ["completedAt" time*]
+   :description ["description" text]
+   :event ["event" text]
+   :name ["name" identity]
+   :started-at ["startedAt" time*]
+   :state ["state" enum]
+   :url ["link" text]
+   :workflow ["workflow" text]})
+
+(defn pr-file
+  "Convert a file from the REST API. The status names match those of clj-git."
+  [{:strs [filename status previous_filename additions deletions]}]
+  (cond-> {:path filename
+           :status (if (= "removed" status) :deleted (enum status))
+           :additions additions
+           :deletions deletions}
+    previous_filename (assoc :orig-path previous_filename)))
+
 (defn json-flag
   "The `--json` flag that requests `fields`."
   [table fields]

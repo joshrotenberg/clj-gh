@@ -71,19 +71,52 @@
 (defn- repo-flag [{:keys [repo]}]
   (when repo [(str "--repo=" repo)]))
 
-(defn issue-list [{:keys [state labels assignee author mention milestone search limit]
-                   :as opts}]
-  (-> ["issue" "list"]
-      (into (repo-flag opts))
+(defn- list-filters
+  "The options that issue and pull request lists share."
+  [{:keys [state labels assignee author search limit] :as opts}]
+  (-> (vec (repo-flag opts))
       (cond-> state (conj (str "--state=" (name state))))
       (into (map #(str "--label=" (list-value %))) labels)
       (cond->
        assignee (conj (str "--assignee=" assignee))
        author (conj (str "--author=" author))
-       mention (conj (str "--mention=" mention))
-       milestone (conj (str "--milestone=" milestone))
        search (conj (str "--search=" search))
        limit (conj (str "--limit=" limit)))))
 
+(defn issue-list [{:keys [mention milestone] :as opts}]
+  (-> ["issue" "list"]
+      (into (list-filters opts))
+      (cond->
+       mention (conj (str "--mention=" mention))
+       milestone (conj (str "--milestone=" milestone)))))
+
 (defn issue-view [{:keys [number] :as opts}]
   (-> ["issue" "view" (str number)] (into (repo-flag opts))))
+
+(defn pr-list [{:keys [base head draft?] :as opts}]
+  (-> ["pr" "list"]
+      (into (list-filters opts))
+      (cond->
+       base (conj (str "--base=" base))
+       head (conj (str "--head=" head))
+       (some? draft?) (conj (str "--draft=" draft?)))))
+
+(defn pr-view [{:keys [number] :as opts}]
+  (-> ["pr" "view" (str number)] (into (repo-flag opts))))
+
+(defn pr-diff [{:keys [number] :as opts}]
+  (-> ["pr" "diff" (str number) "--color=never"] (into (repo-flag opts))))
+
+(defn pr-checks [{:keys [number required?] :as opts}]
+  (-> ["pr" "checks" (str number)]
+      (into (repo-flag opts))
+      (cond-> required? (conj "--required"))))
+
+(defn repo-api
+  "Options for `api` with a path below the repository. Without `:repo`, gh fills
+  in the repository of the working directory."
+  [{:keys [repo]} path]
+  (let [parts (some-> repo (str/split #"/"))
+        [owner name] (or (take-last 2 parts) ["{owner}" "{repo}"])]
+    (cond-> {:path (str "repos/" owner "/" name "/" path)}
+      (= 3 (count parts)) (assoc :host (first parts)))))

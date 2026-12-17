@@ -52,7 +52,7 @@
     {:labels ["help wanted" "a,b" "say \"hi\""]}
     ["--label=\"help wanted\"" "--label=\"a,b\"" "--label=\"say \"\"hi\"\"\""]
     {:assignee "@me" :author "-x" :mention "m" :milestone 3 :search "a --web"}
-    ["--assignee=@me" "--author=-x" "--mention=m" "--milestone=3" "--search=a --web"]))
+    ["--assignee=@me" "--author=-x" "--search=a --web" "--mention=m" "--milestone=3"]))
 
 (deftest issue-view
   (is (= ["issue" "view" "7" "--repo=h.example/a/b"]
