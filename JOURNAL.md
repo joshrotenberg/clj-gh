@@ -4,8 +4,7 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Contract review: generative tests for parsers and output contracts, workflow
-   examples.
+1. Contract review: workflow examples.
 
 ## For the owner
 
@@ -13,6 +12,31 @@ Newest interval first. The remaining work list is at the top.
   repository made for that purpose.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 12: damaged output (2026-12-17)
+
+- Library: clj-gh
+- Objective: never return data that breaks the contract, and never throw an
+  unstructured exception, when the output of gh or GitHub is not as expected.
+- Acceptance: for every operation except `exec` and `pr-diff`, which return text,
+  one random change in a response gives data that matches the contract or a
+  structured error.
+- Implemented: one check of each result against its contract in `clj-gh.core`.
+  `:problems` in the error names up to five fields, without their values.
+  Conversions do not turn values of a wrong type into nil, false or text.
+- Verification: `bb ci` passes on both runtimes. 83 tests with 2091 assertions,
+  with 300 cases for each kind of damage. Two more runs on Babashka with 3000
+  cases passed. With the old code the test failed for 25 of 45 operations.
+  `bb live-test`, which only reads, passed against GitHub with 138 assertions.
+- Fixed on the way: the test of random options from interval 11 failed in about
+  one run of ten, because the options for `graphql-pages` seldom had a query with
+  pages.
+- Cost: on Babashka the check took 40 ms for 1000 issues with all fields.
+- Open problems: a value that GitHub adds to a field with a fixed list, such as
+  `:state`, makes the whole result an error. Damage that still matches the
+  contract, such as another number, cannot be detected.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: workflow examples for both libraries.
 
 ## Interval 11: metadata and random options (2026-12-17)
 

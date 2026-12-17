@@ -13,6 +13,7 @@
   - `:timeout-ms` stop gh after this long (default: no limit)"
   (:require [cheshire.core :as json]
             [clj-gh.impl.args :as args]
+            [clj-gh.impl.check :as check]
             [clj-gh.impl.error :as error]
             [clj-gh.impl.parse :as parse]
             [clj-gh.impl.process :as process]
@@ -26,10 +27,20 @@
 (defn- gh [op opts & args]
   (process/run-ok op (assoc (common opts) :args (vec args))))
 
-(defn- parsed [op result value]
-  (if (some? value)
-    value
-    (throw (error/error op :parse-failed "Unexpected output from gh" result))))
+(defn- parsed
+  "Return `value`, which a parser made from the output of gh, when it matches
+  `schema`. Nil means that the parser did not recognize the output."
+  [op result schema value]
+  (let [problems (when (some? value)
+                   ;; A long list can have the same problem in every item.
+                   (vec (take 5 (check/problems schema [] value))))]
+    (if (and (some? value) (empty? problems))
+      value
+      (throw (error/error op :parse-failed
+                          (cond-> "Unexpected output from gh"
+                            (seq problems) (str ": " (check/describe problems)))
+                          (cond-> result
+                            (seq problems) (assoc :problems problems)))))))
 
 (defn error-data
   "The structured data of an exception thrown by this library, or nil for any
@@ -81,7 +92,7 @@
                                   :args (conj args "--include")
                                   :parse-response parse/response)
                      body (assoc :in body)))]
-    (parsed op result (parse/response (:out result)))))
+    (parsed op result schema/Response (parse/response (:out result)))))
 
 (defn- api* [op opts]
   (request op opts (args/api opts)
@@ -91,7 +102,7 @@
 (defn- api-pages* [op opts]
   (let [result (apply gh op opts (into (args/api opts) ["--paginate" "--slurp"]))
         pages (:value (parse/json (:out result)))]
-    (parsed op result (when (vector? pages) pages))))
+    (parsed op result schema/Pages pages)))
 
 (defn api
   "Read from the GitHub REST API with a GET request.
@@ -143,7 +154,7 @@
                                         (assoc :path "graphql" :method :post :body nil)))
                           body)
         data (get (:body response) "data")]
-    (parsed op {:args ["api" "graphql"]} (when (map? data) data))))
+    (parsed op {:args ["api" "graphql"]} schema/GraphqlData data)))
 
 (defn- reject-query! [op message]
   (throw (error/error op :invalid-options (str "Invalid options: [:query] " message)
@@ -199,7 +210,7 @@
     (reject-query! :graphql-pages "must use $endCursor and select pageInfo {hasNextPage endCursor}"))
   (let [result (apply gh :graphql-pages opts (args/graphql-pages opts))
         pages (:value (parse/json (:out result)))]
-    (parsed :graphql-pages result
+    (parsed :graphql-pages result schema/GraphqlPages
             (when (and (vector? pages) (every? #(map? (get % "data")) pages))
               (mapv #(get % "data") pages)))))
 
@@ -219,7 +230,8 @@
   (let [result (apply gh :auth-status opts
                       (cond-> ["auth" "status" "--json=hosts"]
                         host (conj (str "--hostname=" host))))]
-    (update (parsed :auth-status result (parse/auth-status (:out result)))
+    (update (parsed :auth-status result schema/AuthStatus
+                    (parse/auth-status (:out result)))
             :accounts
             (partial mapv (fn [account]
                             (update account :error
@@ -227,10 +239,10 @@
 
 (defn- fetch
   "Run a gh command with `--json` and normalize its output with `parse`, which is
-  `resource/parse-one` or `resource/parse-many`."
-  [op opts args parse table fields]
+  `resource/parse-one` or `resource/parse-many`, to data that matches `schema`."
+  [op opts args schema parse table fields]
   (let [result (apply gh op opts (conj args (resource/json-flag table fields)))]
-    (parsed op result (parse table fields (:out result)))))
+    (parsed op result schema (parse table fields (:out result)))))
 
 (def ^:private issue-list-fields
   [:number :title :state :state-reason :author :labels :assignees :milestone
@@ -255,7 +267,7 @@
   {:malli/schema [:=> [:cat schema/IssueListOptions] schema/Issues]}
   [{:keys [fields] :or {fields issue-list-fields} :as opts}]
   (error/check-options! :issue-list schema/IssueListOptions opts)
-  (fetch :issue-list opts (args/issue-list opts)
+  (fetch :issue-list opts (args/issue-list opts) schema/Issues
          resource/parse-many resource/issue-fields fields))
 
 (defn issue-view
@@ -272,7 +284,7 @@
   {:malli/schema [:=> [:cat schema/IssueViewOptions] schema/Issue]}
   [{:keys [fields] :or {fields (conj issue-list-fields :body)} :as opts}]
   (error/check-options! :issue-view schema/IssueViewOptions opts)
-  (fetch :issue-view opts (args/issue-view opts)
+  (fetch :issue-view opts (args/issue-view opts) schema/Issue
          resource/parse-one resource/issue-fields fields))
 
 (defn issue-comments
@@ -286,18 +298,18 @@
   {:malli/schema [:=> [:cat schema/IssueCommentsOptions] schema/Comments]}
   [opts]
   (error/check-options! :issue-comments schema/IssueCommentsOptions opts)
-  (:comments (fetch :issue-comments opts (args/issue-view opts)
+  (:comments (fetch :issue-comments opts (args/issue-view opts) schema/Issue
                     resource/parse-one resource/issue-fields [:comments])))
 
 (defn- rest-list
   "All items of a list in the REST API, from a path below the repository."
-  [op opts path query convert]
+  [op opts path query schema convert]
   (let [pages (api-pages* op (merge (common opts)
                                     (args/repo-api opts path)
                                     {:query (assoc query :per_page 100)}))]
-    (if (every? vector? pages)
-      (parsed op {} (resource/convert-all convert (into [] cat pages)))
-      (parsed op {} nil))))
+    (parsed op {} schema
+            (when (every? vector? pages)
+              (resource/convert-all convert (into [] cat pages))))))
 
 (def ^:private pr-list-fields
   [:number :title :state :draft? :author :labels :assignees :milestone
@@ -326,7 +338,7 @@
   {:malli/schema [:=> [:cat schema/PrListOptions] schema/Prs]}
   [{:keys [fields] :or {fields pr-list-fields} :as opts}]
   (error/check-options! :pr-list schema/PrListOptions opts)
-  (fetch :pr-list opts (args/pr-list opts)
+  (fetch :pr-list opts (args/pr-list opts) schema/Prs
          resource/parse-many resource/pr-fields fields))
 
 (defn pr-view
@@ -342,7 +354,7 @@
   {:malli/schema [:=> [:cat schema/PrViewOptions] schema/Pr]}
   [{:keys [fields] :or {fields pr-view-fields} :as opts}]
   (error/check-options! :pr-view schema/PrViewOptions opts)
-  (fetch :pr-view opts (args/pr-view opts)
+  (fetch :pr-view opts (args/pr-view opts) schema/Pr
          resource/parse-one resource/pr-fields fields))
 
 (defn pr-reviews
@@ -358,7 +370,7 @@
   {:malli/schema [:=> [:cat schema/PrOptions] schema/Reviews]}
   [opts]
   (error/check-options! :pr-reviews schema/PrOptions opts)
-  (:reviews (fetch :pr-reviews opts (args/pr-view opts)
+  (:reviews (fetch :pr-reviews opts (args/pr-view opts) schema/Pr
                    resource/parse-one resource/pr-fields [:reviews])))
 
 (defn pr-files
@@ -373,7 +385,8 @@
   {:malli/schema [:=> [:cat schema/PrOptions] schema/PrFiles]}
   [{:keys [number] :as opts}]
   (error/check-options! :pr-files schema/PrOptions opts)
-  (rest-list :pr-files opts (str "pulls/" number "/files") {} resource/pr-file))
+  (rest-list :pr-files opts (str "pulls/" number "/files") {} schema/PrFiles
+             resource/pr-file))
 
 (defn pr-diff
   "The changes of a pull request as diff text.
@@ -409,7 +422,8 @@
     (cond
       ;; gh can exit with a failure status because of the state of the checks.
       (or (zero? exit) (parse/json out))
-      (parsed :pr-checks result (resource/parse-many resource/check-fields fields out))
+      (parsed :pr-checks result schema/Checks
+              (resource/parse-many resource/check-fields fields out))
 
       (re-find #"^no (?:required )?checks reported" err) []
       :else (throw (error/command-error :pr-checks result)))))
@@ -436,7 +450,7 @@
   {:malli/schema [:=> [:cat schema/RepoViewOptions] schema/Repository]}
   [{:keys [fields] :or {fields repo-view-fields} :as opts}]
   (error/check-options! :repo-view schema/RepoViewOptions opts)
-  (fetch :repo-view opts (args/repo-view opts)
+  (fetch :repo-view opts (args/repo-view opts) schema/Repository
          resource/parse-one resource/repo-fields fields))
 
 (defn repo-list
@@ -454,7 +468,7 @@
   {:malli/schema [:=> [:cat schema/RepoListOptions] schema/Repositories]}
   [{:keys [fields] :or {fields repo-list-fields} :as opts}]
   (error/check-options! :repo-list schema/RepoListOptions opts)
-  (fetch :repo-list opts (args/repo-list opts)
+  (fetch :repo-list opts (args/repo-list opts) schema/Repositories
          resource/parse-many resource/repo-fields fields))
 
 (def ^:private run-list-fields
@@ -477,7 +491,7 @@
   {:malli/schema [:=> [:cat schema/RunListOptions] schema/Runs]}
   [{:keys [fields] :or {fields run-list-fields} :as opts}]
   (error/check-options! :run-list schema/RunListOptions opts)
-  (fetch :run-list opts (args/run-list opts)
+  (fetch :run-list opts (args/run-list opts) schema/Runs
          resource/parse-many resource/run-fields fields))
 
 (defn run-view
@@ -491,7 +505,7 @@
   {:malli/schema [:=> [:cat schema/RunViewOptions] schema/Run]}
   [opts]
   (error/check-options! :run-view schema/RunViewOptions opts)
-  (fetch :run-view opts (args/run-view opts)
+  (fetch :run-view opts (args/run-view opts) schema/Run
          resource/parse-one resource/run-fields (conj run-list-fields :jobs)))
 
 (defn release-list
@@ -508,7 +522,7 @@
   {:malli/schema [:=> [:cat schema/ReleaseListOptions] schema/Releases]}
   [opts]
   (error/check-options! :release-list schema/ReleaseListOptions opts)
-  (fetch :release-list opts (args/release-list opts)
+  (fetch :release-list opts (args/release-list opts) schema/Releases
          resource/parse-many resource/release-list-fields
          (keys resource/release-list-fields)))
 
@@ -522,7 +536,7 @@
   {:malli/schema [:=> [:cat schema/ReleaseViewOptions] schema/Release]}
   [opts]
   (error/check-options! :release-view schema/ReleaseViewOptions opts)
-  (fetch :release-view opts (args/release-view opts)
+  (fetch :release-view opts (args/release-view opts) schema/Release
          resource/parse-one resource/release-view-fields
          (keys resource/release-view-fields)))
 
@@ -535,7 +549,7 @@
   {:malli/schema [:=> [:cat schema/LabelListOptions] schema/Labels]}
   [opts]
   (error/check-options! :label-list schema/LabelListOptions opts)
-  (rest-list :label-list opts "labels" {} resource/rest-label))
+  (rest-list :label-list opts "labels" {} schema/Labels resource/rest-label))
 
 (defn milestone-list
   "List all milestones of a repository, the next one due first.
@@ -550,22 +564,22 @@
   [{:keys [state] :as opts}]
   (error/check-options! :milestone-list schema/MilestoneListOptions opts)
   (rest-list :milestone-list opts "milestones" (if state {:state state} {})
-             resource/rest-milestone))
+             schema/Milestones resource/rest-milestone))
 
 (defn- search-page
-  "One page of search results as {:total :incomplete? :items}."
-  [op request convert]
+  "One page of search results as {:total-count :incomplete? :items}."
+  [op request schema convert]
   (let [body (:body (api* op request))
         {:strs [total_count incomplete_results items]} (when (map? body) body)
         items (resource/convert-all convert items)]
-    (parsed op {} (when (and (int? total_count) items)
-                    {:total total_count
-                     :incomplete? (boolean incomplete_results)
-                     :items items}))))
+    (parsed op {} schema (when items
+                           {:total-count total_count
+                            :incomplete? incomplete_results
+                            :items items}))))
 
 (defn- search
   "Request pages until there are `:limit` items or no more."
-  [op path convert {:keys [query sort order limit host] :or {limit 30} :as opts}]
+  [op path schema convert {:keys [query sort order limit host] :or {limit 30} :as opts}]
   (let [size (min limit 100)
         request (cond-> (assoc (common opts) :path path
                                :query (cond-> {:q query :per_page size}
@@ -573,13 +587,13 @@
                                         order (assoc :order order)))
                   host (assoc :host host))]
     (loop [page 1, items [], incomplete? false]
-      (let [found (search-page op (assoc-in request [:query :page] page) convert)
+      (let [found (search-page op (assoc-in request [:query :page] page) schema convert)
             items (into items (:items found))
             incomplete? (or incomplete? (:incomplete? found))]
         (if (and (= size (count (:items found)))
-                 (< (count items) (min limit (:total found))))
+                 (< (count items) (min limit (:total-count found))))
           (recur (inc page) items incomplete?)
-          {:total-count (:total found)
+          {:total-count (:total-count found)
            :incomplete? incomplete?
            :items (vec (take limit items))})))))
 
@@ -602,7 +616,7 @@
   {:malli/schema [:=> [:cat schema/SearchIssuesOptions] schema/FoundIssues]}
   [opts]
   (error/check-options! :search-issues schema/SearchIssuesOptions opts)
-  (search :search-issues "search/issues" resource/found-issue opts))
+  (search :search-issues "search/issues" schema/FoundIssues resource/found-issue opts))
 
 (defn search-repos
   "Search repositories.
@@ -618,7 +632,7 @@
   {:malli/schema [:=> [:cat schema/SearchReposOptions] schema/FoundRepos]}
   [opts]
   (error/check-options! :search-repos schema/SearchReposOptions opts)
-  (search :search-repos "search/repositories" resource/found-repo opts))
+  (search :search-repos "search/repositories" schema/FoundRepos resource/found-repo opts))
 
 ;; Mutations. Nothing is retried.
 
@@ -650,7 +664,7 @@
   [{:keys [body] :or {body ""} :as opts}]
   (error/check-options! :issue-create! schema/IssueCreateOptions opts)
   (let [result (gh-in :issue-create! opts (args/issue-create opts) body)]
-    (parsed :issue-create! result (parse/item-url (:out result)))))
+    (parsed :issue-create! result schema/IssueRef (parse/item-url (:out result)))))
 
 (defn issue-edit!
   "Change an issue. Only the given options change.
@@ -669,11 +683,11 @@
   (error/check-options! :issue-edit! schema/IssueEditOptions opts)
   (check-rule! :issue-edit! (args/issue-edit-problem opts))
   (let [result (gh-in :issue-edit! opts (args/issue-edit opts) body)]
-    (parsed :issue-edit! result (parse/item-url (:out result)))))
+    (parsed :issue-edit! result schema/IssueRef (parse/item-url (:out result)))))
 
 (defn- change-state! [op opts args]
   (let [result (gh-in op opts args nil)]
-    (parsed op result (parse/state-change (:err result)))))
+    (parsed op result schema/Changed (parse/state-change (:err result)))))
 
 (defn issue-close!
   "Close an issue.
@@ -711,7 +725,7 @@
   [{:keys [body] :as opts}]
   (error/check-options! :issue-comment! schema/IssueCommentOptions opts)
   (let [result (gh-in :issue-comment! opts (args/issue-comment opts) body)]
-    (parsed :issue-comment! result (parse/comment-url (:out result)))))
+    (parsed :issue-comment! result schema/CommentRef (parse/comment-url (:out result)))))
 
 (defn comment-edit!
   "Replace the text of a comment on an issue or pull request.
@@ -728,7 +742,8 @@
                        (merge (common opts)
                               (args/repo-api opts (str "issues/comments/" comment-id))
                               {:method :patch :body {:body body}}))]
-    (parsed :comment-edit! {} (parse/comment-url (get-in response [:body "html_url"])))))
+    (parsed :comment-edit! {} schema/CommentRef
+            (parse/comment-url (get-in response [:body "html_url"])))))
 
 (defn pr-create!
   "Create a pull request for a branch that is on GitHub. Nothing is pushed.
@@ -752,7 +767,7 @@
   [{:keys [body] :or {body ""} :as opts}]
   (error/check-options! :pr-create! schema/PrCreateOptions opts)
   (let [result (gh-in :pr-create! opts (args/pr-create opts) body)]
-    (parsed :pr-create! result (parse/item-url (:out result)))))
+    (parsed :pr-create! result schema/PrRef (parse/item-url (:out result)))))
 
 (defn pr-edit!
   "Change a pull request. Takes the options of `issue-edit!`, and also:
@@ -767,7 +782,7 @@
   (error/check-options! :pr-edit! schema/PrEditOptions opts)
   (check-rule! :pr-edit! (args/pr-edit-problem opts))
   (let [result (gh-in :pr-edit! opts (args/pr-edit opts) body)]
-    (parsed :pr-edit! result (parse/item-url (:out result)))))
+    (parsed :pr-edit! result schema/PrRef (parse/item-url (:out result)))))
 
 (defn pr-ready!
   "Mark a draft as ready for review.
@@ -823,7 +838,7 @@
   (error/check-options! :pr-review! schema/PrReviewOptions opts)
   (check-rule! :pr-review! (args/pr-review-problem opts))
   (let [response (api* :pr-review! (merge (common opts) (args/pr-review opts)))]
-    (parsed :pr-review! {} (resource/review-ref (:body response)))))
+    (parsed :pr-review! {} schema/ReviewRef (resource/review-ref (:body response)))))
 
 (defn pr-merge!
   "Merge a pull request now.
@@ -847,13 +862,13 @@
   (error/check-options! :pr-merge! schema/PrMergeOptions opts)
   (check-rule! :pr-merge! (args/pr-merge-problem opts))
   (let [response (api* :pr-merge! (merge (common opts) (args/pr-merge opts)))]
-    (parsed :pr-merge! {} (resource/merged (:body response)))))
+    (parsed :pr-merge! {} schema/Merged (resource/merged (:body response)))))
 
 (defn- rest-change!
   "Send a REST request and convert the resource in the response."
-  [op opts request convert id-key]
+  [op opts request schema convert id-key]
   (let [response (api* op (merge (common opts) request))]
-    (parsed op {} (resource/one convert id-key (:body response)))))
+    (parsed op {} schema (resource/one convert id-key (:body response)))))
 
 (defn label-create!
   "Create a label in a repository.
@@ -866,7 +881,8 @@
   {:malli/schema [:=> [:cat schema/LabelCreateOptions] schema/Label]}
   [opts]
   (error/check-options! :label-create! schema/LabelCreateOptions opts)
-  (rest-change! :label-create! opts (args/label-create opts) resource/rest-label "name"))
+  (rest-change! :label-create! opts (args/label-create opts)
+                schema/Label resource/rest-label "name"))
 
 (defn label-edit!
   "Change a label of a repository.
@@ -880,7 +896,8 @@
   [opts]
   (error/check-options! :label-edit! schema/LabelEditOptions opts)
   (check-rule! :label-edit! (args/change-problem [:new-name :color :description] opts))
-  (rest-change! :label-edit! opts (args/label-edit opts) resource/rest-label "name"))
+  (rest-change! :label-edit! opts (args/label-edit opts)
+                schema/Label resource/rest-label "name"))
 
 (defn milestone-create!
   "Create a milestone.
@@ -895,7 +912,7 @@
   [opts]
   (error/check-options! :milestone-create! schema/MilestoneCreateOptions opts)
   (rest-change! :milestone-create! opts (args/milestone-create opts)
-                resource/rest-milestone "number"))
+                schema/MilestoneDetail resource/rest-milestone "number"))
 
 (defn milestone-edit!
   "Change, close or reopen a milestone.
@@ -911,12 +928,13 @@
   (check-rule! :milestone-edit!
                (args/change-problem [:title :description :due-on :state] opts))
   (rest-change! :milestone-edit! opts (args/milestone-edit opts)
-                resource/rest-milestone "number"))
+                schema/MilestoneDetail resource/rest-milestone "number"))
 
 (defn- release-change! [op {:keys [tag] :as opts} args in]
   (let [result (gh-in op opts args in)]
-    (parsed op result (when-let [url (parse/url-line (:out result))]
-                        {:tag-name tag :url url}))))
+    (parsed op result schema/ReleaseRef
+            (when-let [url (parse/url-line (:out result))]
+              {:tag-name tag :url url}))))
 
 (defn release-create!
   "Create a release, and publish it unless `:draft?` is true.
@@ -973,4 +991,4 @@
   (let [result (gh-in :workflow-run! opts (args/workflow-run opts)
                       (encode-body :workflow-run! [:inputs] inputs))]
     (when-not (= "" (:out result))
-      (parsed :workflow-run! result (parse/run-url (:out result))))))
+      (parsed :workflow-run! result schema/RunRef (parse/run-url (:out result))))))

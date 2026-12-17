@@ -5,18 +5,25 @@
   (:require [clojure.test.check.generators :as gen]
             [malli.core :as m]))
 
+(def paginated-query
+  "The only kind of query that `graphql-pages` runs."
+  "query($endCursor: String) {x(after: $endCursor) {pageInfo {hasNextPage endCursor}}}")
+
 (def strings
-  ["query($endCursor: String) {x(after: $endCursor) {pageInfo {hasNextPage endCursor}}}"
-   "main" "a/b" "h.example/a/b" "feat/x" "refs/heads/x" "a:b" "HEAD~1" "v1.0" "user.name"
+  ["main" "a/b" "h.example/a/b" "feat/x" "refs/heads/x" "a:b" "HEAD~1" "v1.0" "user.name"
    "a b" " -x" "-x" "--evil" "--evil=1" "+x" ":x" "a,b" "\"q\"" "'q'" "$(x)" "`x`" "a;b" "*"
    "@me" "@file" "{owner}" "..", "a..b" "a\nb" "\n" "\t" "" " " "☃" "é́" "\u0000"
    "https://me:pw@h.example/x" "ffffff" "2026-12-31T12:00:00Z"
    "0123456789abcdef0123456789abcdef01234567"])
 
 (defn- matching [schema]
-  (let [found (filterv (m/validator schema) strings)]
+  (let [valid? (m/validator schema)
+        found (filterv valid? strings)]
     (assert (seq found) (str "No string for " (pr-str schema)))
-    (gen/elements found)))
+    (if (valid? paginated-query)
+      ;; Often enough that a test with 100 cases always has it.
+      (gen/frequency [[1 (gen/return paginated-query)] [4 (gen/elements found)]])
+      (gen/elements found))))
 
 (defn value
   "A generator of values for the subset of schemas that options use."

@@ -1,6 +1,6 @@
 (ns clj-gh.impl.check
   "Checks a value against the subset of Malli's schema data that
-  `clj-gh.schema` uses for options. Tests compare it with Malli."
+  `clj-gh.schema` uses for options and results. Tests compare it with Malli."
   (:require [clojure.string :as str]))
 
 (defn- parts

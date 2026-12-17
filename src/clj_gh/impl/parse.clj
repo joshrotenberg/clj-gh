@@ -4,6 +4,22 @@
   (:require [cheshire.core :as json]
             [clojure.string :as str]))
 
+;; Conversions return a value of an unexpected type as it is. The contract check
+;; in `clj-gh.core` then reports it.
+
+(defn text
+  "A string, or nil for gh's empty string in place of a missing value."
+  [s]
+  (when-not (and (string? s) (str/blank? s)) s))
+
+(defn enum
+  "\"NOT_PLANNED\" to :not-planned."
+  [s]
+  (let [s (text s)]
+    (if (and (string? s) (re-matches #"[A-Za-z][A-Za-z0-9_-]*" s))
+      (-> s str/lower-case (str/replace "_" "-") keyword)
+      s)))
+
 (defn item-url
   "The issue or pull request that gh names with its URL on stdout."
   [out]
@@ -72,25 +88,24 @@
            :headers headers
            :body (:value parsed)})))))
 
-(defn- non-blank [s]
-  (when-not (str/blank? s) s))
-
 (defn- account [{:strs [host login active state error scopes gitProtocol tokenSource]}]
   {:host host
-   :login (non-blank login)
-   :active? (boolean active)
-   :state (keyword state)
-   :error (non-blank error)
-   :scopes (when scopes (vec (remove str/blank? (str/split scopes #",\s*"))))
-   :git-protocol (some-> (non-blank gitProtocol) keyword)
-   :token-source (non-blank tokenSource)})
+   :login (text login)
+   :active? active
+   :state (enum state)
+   :error (text error)
+   :scopes (if (string? scopes)
+             (vec (remove str/blank? (str/split scopes #",\s*")))
+             scopes)
+   :git-protocol (enum gitProtocol)
+   :token-source (text tokenSource)})
 
 (defn auth-status
   "Parse `gh auth status --json hosts`. Only known keys are copied, so a token
   cannot pass through."
   [out]
   (let [hosts (get-in (json out) [:value "hosts"])]
-    (when (map? hosts)
+    (when (and (map? hosts) (every? vector? (vals hosts)))
       {:accounts (vec (for [[_ accounts] (sort-by key hosts)
                             a accounts]
                         (account a)))})))

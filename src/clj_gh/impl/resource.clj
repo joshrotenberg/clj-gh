@@ -1,24 +1,40 @@
 (ns clj-gh.impl.resource
   "Normalizes the JSON of gh's `--json` flag. A table per resource maps each
-  public field to gh's name for it and a function for its value."
-  (:require [clj-gh.impl.parse :as parse]
+  public field to gh's name for it and a function for its value.
+
+  Conversions do not check types. They return a value of an unexpected type as it
+  is, and the contract check in `clj-gh.core` reports it."
+  (:require [clj-gh.impl.parse :as parse :refer [enum text]]
             [clojure.string :as str]))
 
-(defn- text
-  "A string, or nil for gh's empty string in place of a missing value."
-  [s]
-  (when-not (str/blank? s) s))
+(defn- flag
+  "A boolean that can be null or missing."
+  [v]
+  (if (nil? v) false v))
 
-(defn- enum
-  "\"NOT_PLANNED\" to :not-planned."
-  [s]
-  (some-> (text s) str/lower-case (str/replace "_" "-") keyword))
+(defn- object
+  "A function that applies `f` to a JSON object."
+  [f]
+  #(if (map? %) (f %) %))
 
-(defn- user [{:strs [login name is_bot] :as m}]
-  (when (text login)
-    (cond-> {:login login}
-      (contains? m "name") (assoc :name (text name))
-      (contains? m "is_bot") (assoc :bot? (boolean is_bot)))))
+(defn- part
+  "A function for the text at `k` in a JSON object that can be null."
+  [k]
+  (object #(text (get % k))))
+
+(defn- each
+  "A function that applies `f` to the items of an array. gh prints null for some
+  empty arrays."
+  [f]
+  #(cond (nil? %) [] (vector? %) (mapv f %) :else %))
+
+(def ^:private user
+  (object
+   (fn [{:strs [login name is_bot] :as m}]
+     (when (text login)
+       (cond-> {:login login}
+         (contains? m "name") (assoc :name (text name))
+         (contains? m "is_bot") (assoc :bot? is_bot))))))
 
 (defn- label [{:strs [name description color]}]
   {:name name :description (text description) :color color})
@@ -37,8 +53,6 @@
    :body body
    :created-at createdAt})
 
-(defn- each [f] #(mapv f %))
-
 (def issue-fields
   {:assignees ["assignees" (each user)]
    :author ["author" user]
@@ -50,7 +64,7 @@
    :labels ["labels" (each label)]
    :milestone ["milestone" milestone]
    :number ["number" identity]
-   :pinned? ["isPinned" boolean]
+   :pinned? ["isPinned" identity]
    :state ["state" enum]
    :state-reason ["stateReason" enum]
    :title ["title" identity]
@@ -60,7 +74,7 @@
 (defn- time*
   "gh prints year 1 for a time that is not set."
   [s]
-  (when-not (or (str/blank? s) (str/starts-with? s "0001-01-01")) s))
+  (when-not (and (string? s) (or (str/blank? s) (str/starts-with? s "0001-01-01"))) s))
 
 (defn- review-request [{:strs [__typename login name slug]}]
   (if (= "Team" __typename)
@@ -74,7 +88,7 @@
    :state (enum state)
    :body body
    :submitted-at (time* submittedAt)
-   :commit-oid (text (get commit "oid"))})
+   :commit-oid ((part "oid") commit)})
 
 (def pr-fields
   {:additions ["additions" identity]
@@ -87,17 +101,17 @@
    :closed-at ["closedAt" time*]
    :comments ["comments" (each comment*)]
    :created-at ["createdAt" identity]
-   :cross-repository? ["isCrossRepository" boolean]
+   :cross-repository? ["isCrossRepository" identity]
    :deletions ["deletions" identity]
-   :draft? ["isDraft" boolean]
+   :draft? ["isDraft" identity]
    :head-ref-name ["headRefName" identity]
    :head-ref-oid ["headRefOid" identity]
    ;; Null when the fork is deleted.
-   :head-repository ["headRepository" #(text (get % "nameWithOwner"))]
+   :head-repository ["headRepository" (part "nameWithOwner")]
    :id ["id" identity]
    :labels ["labels" (each label)]
-   :maintainer-can-modify? ["maintainerCanModify" boolean]
-   :merge-commit ["mergeCommit" #(text (get % "oid"))]
+   :maintainer-can-modify? ["maintainerCanModify" identity]
+   :merge-commit ["mergeCommit" (part "oid")]
    :merge-state-status ["mergeStateStatus" enum]
    :mergeable ["mergeable" enum]
    :merged-at ["mergedAt" time*]
@@ -123,32 +137,44 @@
    :url ["link" text]
    :workflow ["workflow" text]})
 
+(def ^:private license
+  (object (fn [{:strs [key name]}]
+            (when-not (and (string? key) (str/blank? key))
+              {:key key :name name}))))
+
+(def ^:private parent
+  (object (fn [{:strs [owner name] :as m}]
+            (let [login (get owner "login")]
+              (cond
+                (and (string? name) (str/blank? name)) nil
+                (and (string? name) (string? login)) (str login "/" name)
+                :else m)))))
+
 (def repo-fields
-  {:archived? ["isArchived" boolean]
+  {:archived? ["isArchived" identity]
    :created-at ["createdAt" identity]
    ;; The name is empty before the first commit.
-   :default-branch ["defaultBranchRef" #(text (get % "name"))]
+   :default-branch ["defaultBranchRef" (part "name")]
    :description ["description" text]
    :disk-usage ["diskUsage" identity]
-   :empty? ["isEmpty" boolean]
+   :empty? ["isEmpty" identity]
    :fork-count ["forkCount" identity]
-   :fork? ["isFork" boolean]
+   :fork? ["isFork" identity]
    :homepage-url ["homepageUrl" text]
    :id ["id" identity]
-   :license ["licenseInfo" (fn [{:strs [key name]}] (when key {:key key :name name}))]
+   :license ["licenseInfo" license]
    :name ["name" identity]
    :name-with-owner ["nameWithOwner" identity]
    :owner ["owner" user]
-   :parent ["parent" (fn [{:strs [owner name]}]
-                       (when name (str (get owner "login") "/" name)))]
-   :primary-language ["primaryLanguage" #(text (get % "name"))]
-   :private? ["isPrivate" boolean]
+   :parent ["parent" parent]
+   :primary-language ["primaryLanguage" (part "name")]
+   :private? ["isPrivate" identity]
    :pushed-at ["pushedAt" time*]
    :ssh-url ["sshUrl" identity]
    :stargazer-count ["stargazerCount" identity]
-   :template? ["isTemplate" boolean]
+   :template? ["isTemplate" identity]
    ;; Null when there are none.
-   :topics ["repositoryTopics" (each #(get % "name"))]
+   :topics ["repositoryTopics" (each (part "name"))]
    :updated-at ["updatedAt" identity]
    :url ["url" identity]
    :viewer-permission ["viewerPermission" enum]
@@ -165,7 +191,7 @@
 (defn- job [{:strs [databaseId url steps] :as m}]
   (-> (step m)
       (dissoc :number)
-      (assoc :database-id databaseId :url url :steps (mapv step steps))))
+      (assoc :database-id databaseId :url url :steps ((each step) steps))))
 
 (def run-fields
   {:attempt ["attempt" identity]
@@ -200,10 +226,10 @@
 
 (def release-list-fields
   {:created-at ["createdAt" identity]
-   :draft? ["isDraft" boolean]
-   :latest? ["isLatest" boolean]
+   :draft? ["isDraft" identity]
+   :latest? ["isLatest" identity]
    :name ["name" text]
-   :prerelease? ["isPrerelease" boolean]
+   :prerelease? ["isPrerelease" identity]
    :published-at ["publishedAt" time*]
    :tag-name ["tagName" identity]})
 
@@ -229,9 +255,10 @@
 
 (defn rest-label [m] (label m))
 
-(defn- rest-user [{:strs [login type]}]
-  (when (text login)
-    {:login login :bot? (= "Bot" type)}))
+(def ^:private rest-user
+  (object (fn [{:strs [login type]}]
+            (when (text login)
+              {:login login :bot? (= "Bot" type)}))))
 
 (defn rest-milestone
   [{:strs [number title description state open_issues closed_issues due_on
@@ -260,8 +287,8 @@
            :state (if (get pull_request "merged_at") :merged (enum state))
            :state-reason (enum state_reason)
            :author (rest-user user)
-           :assignees (mapv rest-user assignees)
-           :labels (mapv label labels)
+           :assignees ((each rest-user) assignees)
+           :labels ((each label) labels)
            :milestone (some-> milestone rest-milestone
                               (select-keys [:number :title :description :due-on]))
            :comment-count comments
@@ -269,23 +296,23 @@
            :updated-at updated_at
            :closed-at closed_at
            :url html_url}
-    pull_request (assoc :draft? (boolean draft))))
+    pull_request (assoc :draft? (flag draft))))
 
 (defn found-repo [{:strs [full_name name owner description visibility archived fork
-                          is_template language topics license default_branch homepage
+                          is_template language topics default_branch homepage
                           stargazers_count forks_count created_at updated_at pushed_at
-                          html_url]}]
+                          html_url] :as m}]
   {:name-with-owner full_name
    :name name
    :owner (rest-user owner)
    :description (text description)
    :visibility (enum visibility)
-   :archived? (boolean archived)
-   :fork? (boolean fork)
-   :template? (boolean is_template)
+   :archived? archived
+   :fork? fork
+   :template? (flag is_template)
    :primary-language (text language)
-   :topics (vec topics)
-   :license (when license (let [{:strs [key name]} license] {:key key :name name}))
+   :topics (if (nil? topics) [] topics)
+   :license (license (get m "license"))
    :default-branch (text default_branch)
    :homepage-url (text homepage)
    :stargazer-count stargazers_count

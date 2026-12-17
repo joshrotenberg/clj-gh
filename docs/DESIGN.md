@@ -125,6 +125,12 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
 
 ## Contracts
 
+- The result of an operation is checked against its contract before it is
+  returned. A mismatch is `:parse-failed`, with the fields in `:problems`.
+  Conversions do not check types, and pass on a value that they do not expect.
+- A contract lists the values of a field, such as `:state`, only where they are
+  few and stable. A new value from GitHub is an error there. Use `:fields` to
+  leave the field out, or `api`.
 - Schemas are Malli syntax in plain data, without a dependency on Malli. Public
   functions refer to them in `:malli/schema` metadata.
 - A test goes through all public functions and compares the docstring with the
