@@ -4,7 +4,7 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Contract review: workflow examples.
+1. An example with clj-git: a pull request from the commits of a branch.
 
 ## For the owner
 
@@ -12,6 +12,25 @@ Newest interval first. The remaining work list is at the top.
   repository made for that purpose.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 13: workflow example (2026-12-17)
+
+- Library: clj-gh
+- Objective: show that operations compose as data, with a program that people can
+  use, and find what is missing when they do.
+- Acceptance: one program that only reads, runs as a function on both runtimes and
+  from a shell, uses only the public API without `exec` or `api`, and is part of
+  `bb ci` with the fake gh.
+- Implemented: `pr_blockers.clj` and its tests.
+- Verification: `bb ci` passes on both runtimes. 85 tests with 2101 assertions.
+  The program also ran for four pull requests of cli/cli. For one of them the
+  result was compared with the output of gh, and it was the same.
+- Open problems: `pr-checks` reads one pull request, so the program needs a
+  request for each one. Four took five seconds. A query with `graphql` can read
+  them together. Rules of a branch that GitHub does not report through
+  `:review-decision` or the checks are not in the result.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: an example with both libraries.
 
 ## Interval 12: damaged output (2026-12-17)
 

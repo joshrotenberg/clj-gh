@@ -4,7 +4,7 @@
         babashka/process {:mvn/version "0.6.26"}
         cheshire/cheshire {:mvn/version "6.2.1"}}
  :aliases
- {:test {:extra-paths ["test"]
+ {:test {:extra-paths ["test" "examples"]
          ;; Malli is a test dependency only. The library ships schemas as data.
          :extra-deps {metosin/malli {:mvn/version "0.20.4"}
                       org.clojure/test.check {:mvn/version "1.1.3"}

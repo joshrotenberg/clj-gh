@@ -277,6 +277,15 @@ This is enough to list the operations with their options, without a registry:
    :contract (:malli/schema (meta v))})
 ```
 
+## Examples
+
+Programs in `examples` that combine several operations. Each one is a function
+that returns data, and also runs from a shell in the directory of clj-gh:
+
+- [pr_blockers.clj](examples/pr_blockers.clj) reports what each open pull request
+  waits for, such as a review or failed checks. It only reads:
+  `bb examples/pr_blockers.clj cli/cli 5`
+
 ## More
 
 - [docs/DESIGN.md](docs/DESIGN.md): API conventions
