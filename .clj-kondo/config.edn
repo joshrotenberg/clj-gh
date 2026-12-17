@@ -1,0 +1,1 @@
+{:lint-as {clj-gh.fake/with-gh clojure.core/let}}

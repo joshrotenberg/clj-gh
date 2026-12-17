@@ -1,0 +1,41 @@
+# Development
+
+Needs `bb`, the Clojure CLI and `clj-kondo` on the path.
+
+```bash
+bb ci
+```
+
+This runs every check. The parts are `bb fmt-check`, `bb lint`, `bb test`
+(Babashka) and `bb jvm-test`. `bb fmt` formats the sources.
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `src/clj_gh/core.clj` | Public API |
+| `src/clj_gh/schema.clj` | Contracts as data |
+| `src/clj_gh/impl/process.clj` | Process execution |
+| `src/clj_gh/impl/error.clj` | Error construction and classification |
+| `src/clj_gh/impl/check.clj` | Option checking |
+| `src/clj_gh/impl/parse.clj` | Pure parsers |
+| `src/clj_gh/impl/redact.clj` | Credential removal |
+| `test/clj_gh/fake.clj` | Stand-in for the gh executable |
+| `live/clj_gh/live_test.clj` | Opt-in checks against GitHub |
+
+## Tests
+
+Tests use a fake gh, a shell script that returns prepared responses and records
+its arguments, input and environment. They need no network and no login. Copy
+response text from a real gh and name the version.
+
+`bb live-test` reads from GitHub with your own login. It is not part of
+`bb ci`. Live tests must not create, change or delete anything.
+
+JVM Clojure imports `java.lang` into every namespace and Babashka does not
+report the conflict, so run both suites.
+
+## Workflow
+
+Work on a branch with conventional commit messages. `bb ci` must pass before a
+merge to `main`. Record the change in [JOURNAL.md](../JOURNAL.md).

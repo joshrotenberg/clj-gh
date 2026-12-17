@@ -1,0 +1,78 @@
+(ns clj-gh.impl.error
+  "Builds structured errors and classifies gh failures."
+  (:require [clj-gh.impl.check :as check]
+            [clj-gh.impl.redact :as redact]
+            [clojure.string :as str]))
+
+(defn error
+  "An exception with the data described by `clj-gh.schema/ErrorData`.
+
+  Known token values in `:secrets` are removed from the text and the key is
+  dropped."
+  ([op kind message data] (error op kind message data nil))
+  ([op kind message {:keys [secrets] :as data} cause]
+   (let [clean #(redact/redact secrets %)
+         message (clean message)
+         data (dissoc data :secrets)]
+     (ex-info message
+              (merge (cond-> data
+                       (:args data) (update :args #(mapv clean %))
+                       (:out data) (update :out clean)
+                       (:err data) (update :err clean))
+                     {:type :clj-gh/error :kind kind :op op :message message})
+              cause))))
+
+(defn http-status
+  "The HTTP status that gh reported on stderr, or nil."
+  [err]
+  (some-> (re-find #"\bHTTP (\d{3})\b" err) second parse-long))
+
+(def ^:private patterns
+  ;; Matched in order against stderr, before the HTTP status. GraphQL reports
+  ;; errors with status 200, so text is the only signal.
+  [[#"(?i)rate limit" :rate-limited]
+   [#"Could not resolve to an? " :not-found]
+   [#"not a git repository|no git remotes found|none of the git remotes configured" :no-repository]
+   [#"error connecting to|dial tcp|i/o timeout|TLS handshake timeout|connection reset by peer" :unavailable]])
+
+(defn- status-kind [status]
+  (cond
+    (nil? status) nil
+    (= 401 status) :unauthenticated
+    (= 403 status) :forbidden
+    (#{404 410} status) :not-found
+    (= 409 status) :conflict
+    (= 429 status) :rate-limited
+    (#{400 422} status) :invalid-request
+    (<= 500 status 599) :unavailable))
+
+(defn classify
+  "The error kind for a failed gh command. Exit status 4 means that gh has no
+  credentials."
+  [{:keys [exit err]}]
+  (or (when (= 4 exit) :unauthenticated)
+      (some (fn [[re kind]] (when (re-find re err) kind)) patterns)
+      (status-kind (http-status err))
+      :command-failed))
+
+(defn summary
+  "The line of gh output that best describes a failure."
+  [{:keys [err exit]}]
+  (if-let [line (first (remove str/blank? (str/split-lines err)))]
+    (str/replace line #"^gh: " "")
+    (str "gh exited with status " exit)))
+
+(defn command-error
+  "The exception for a gh command that exited with a failure status."
+  [op {:keys [err] :as result}]
+  (let [status (http-status err)]
+    (error op (classify result) (summary result)
+           (cond-> result status (assoc :http-status status)))))
+
+(defn check-options!
+  "Throw `:invalid-options` unless `opts` matches `schema`."
+  [op schema opts]
+  (when-let [found (seq (check/problems schema [] opts))]
+    (throw (error op :invalid-options
+                  (str "Invalid options: " (check/describe found))
+                  {:problems (vec found)}))))

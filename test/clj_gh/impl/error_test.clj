@@ -1,0 +1,36 @@
+(ns clj-gh.impl.error-test
+  "Messages are copied from gh 2.107.0."
+  (:require [clj-gh.impl.error :as error]
+            [clojure.test :refer [are deftest is testing]]))
+
+(deftest classifies-failures
+  (are [err kind] (= kind (error/classify {:exit 1 :err err}))
+    "GraphQL: Could not resolve to an issue or pull request with the number of 9. (repository.issue)" :not-found
+    "GraphQL: Could not resolve to a Repository with the name 'a/b'. (repository)" :not-found
+    "gh: Not Found (HTTP 404)" :not-found
+    "gh: Validation Failed (HTTP 422)" :invalid-request
+    "gh: Bad credentials (HTTP 401)" :unauthenticated
+    "HTTP 401: Bad credentials (https://api.github.com/graphql)\nTry authenticating with:  gh auth login -h github.com" :unauthenticated
+    "gh: Must have push access to view repository collaborators. (HTTP 403)" :forbidden
+    "gh: API rate limit exceeded for user ID 1. (HTTP 403)" :rate-limited
+    "gh: You have exceeded a secondary rate limit. (HTTP 403)" :rate-limited
+    "error connecting to nope.invalid\ncheck your internet connection or https://githubstatus.com" :unavailable
+    "Get \"https://api.github.com/user\": proxyconnect tcp: dial tcp 127.0.0.1:1: connect: connection refused" :unavailable
+    "gh: Server Error (HTTP 502)" :unavailable
+    "gh: Conflict (HTTP 409)" :conflict
+    "failed to run git: fatal: not a git repository (or any of the parent directories): .git" :no-repository
+    "no git remotes found" :no-repository
+    "none of the git remotes configured for this repository point to a known GitHub host." :no-repository
+    "Unknown JSON field: \"bogus\"" :command-failed
+    "" :command-failed)
+  (testing "exit status 4"
+    (is (= :unauthenticated
+           (error/classify {:exit 4 :err "To get started with GitHub CLI, please run:  gh auth login"})))))
+
+(deftest command-errors
+  (is (= {:type :clj-gh/error :kind :not-found :op :x :message "Not Found (HTTP 404)"
+          :http-status 404 :exit 1 :err "gh: Not Found (HTTP 404)" :out "" :args ["api"]}
+         (ex-data (error/command-error
+                   :x {:exit 1 :err "gh: Not Found (HTTP 404)" :out "" :args ["api"]
+                       :secrets ["unused-secret"]}))))
+  (is (= "gh exited with status 3" (error/summary {:err "\n" :exit 3}))))
