@@ -363,7 +363,7 @@
   [:map
    [:name :string]
    [:workflow [:maybe :string]]
-   [:event [:maybe :string]]
+   [:event [:maybe :keyword]]
    [:bucket [:enum :pass :fail :pending :skipping :cancel]]
    [:state :keyword]
    [:description [:maybe :string]]
@@ -372,6 +372,186 @@
    [:completed-at [:maybe Time]]])
 
 (def Checks [:vector Check])
+
+;; Repositories
+
+(def RepoField
+  [:enum :archived? :created-at :default-branch :description :disk-usage :empty?
+   :fork-count :fork? :homepage-url :id :license :name :name-with-owner :owner
+   :parent :primary-language :private? :pushed-at :ssh-url :stargazer-count
+   :template? :topics :updated-at :url :viewer-permission :visibility])
+
+(def RepoListOptions
+  (options
+   [:owner {:optional true} [:re "^[A-Za-z0-9_][A-Za-z0-9_-]*\\z"]]
+   [:visibility {:optional true} [:enum :public :private :internal]]
+   [:archived? {:optional true} :boolean]
+   [:fork? {:optional true} :boolean]
+   [:language {:optional true} Arg]
+   [:topics {:optional true} [:vector {:min 1} [:and Arg [:string {:min 1}]]]]
+   [:limit {:optional true} Limit]
+   [:fields {:optional true} [:vector {:min 1} RepoField]]))
+
+(def RepoViewOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:fields {:optional true} [:vector {:min 1} RepoField]]))
+
+(def Repository
+  "Holds the requested fields. `:disk-usage` is in kilobytes."
+  [:map {:closed true}
+   [:archived? {:optional true} :boolean]
+   [:created-at {:optional true} Time]
+   [:default-branch {:optional true} [:maybe :string]]
+   [:description {:optional true} [:maybe :string]]
+   [:disk-usage {:optional true} [:maybe :int]]
+   [:empty? {:optional true} :boolean]
+   [:fork-count {:optional true} :int]
+   [:fork? {:optional true} :boolean]
+   [:homepage-url {:optional true} [:maybe :string]]
+   [:id {:optional true} :string]
+   [:license {:optional true} [:maybe [:map [:key :string] [:name :string]]]]
+   [:name {:optional true} :string]
+   [:name-with-owner {:optional true} :string]
+   [:owner {:optional true} User]
+   [:parent {:optional true} [:maybe :string]]
+   [:primary-language {:optional true} [:maybe :string]]
+   [:private? {:optional true} :boolean]
+   [:pushed-at {:optional true} [:maybe Time]]
+   [:ssh-url {:optional true} :string]
+   [:stargazer-count {:optional true} :int]
+   [:template? {:optional true} :boolean]
+   [:topics {:optional true} [:vector :string]]
+   [:updated-at {:optional true} Time]
+   [:url {:optional true} :string]
+   [:viewer-permission {:optional true} [:maybe :keyword]]
+   [:visibility {:optional true} [:enum :public :private :internal]]])
+
+(def Repositories [:vector Repository])
+
+;; Workflow runs
+
+(def RunField
+  [:enum :attempt :conclusion :created-at :database-id :display-title :event
+   :head-branch :head-sha :name :number :started-at :status :updated-at :url
+   :workflow-database-id :workflow-name])
+
+(def RunListOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:workflow {:optional true} [:or [:int {:min 1}] Arg]]
+   [:branch {:optional true} Arg]
+   [:commit {:optional true} Arg]
+   [:event {:optional true} :keyword]
+   [:status {:optional true}
+    [:enum :queued :completed :in-progress :requested :waiting :pending
+     :action-required :cancelled :failure :neutral :skipped :stale
+     :startup-failure :success :timed-out]]
+   [:user {:optional true} Arg]
+   [:limit {:optional true} Limit]
+   [:fields {:optional true} [:vector {:min 1} RunField]]))
+
+(def RunViewOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:run-id [:int {:min 1}]]
+   [:attempt {:optional true} [:int {:min 1}]]))
+
+(def Step
+  [:map
+   [:number :int]
+   [:name :string]
+   [:status :keyword]
+   [:conclusion [:maybe :keyword]]
+   [:started-at [:maybe Time]]
+   [:completed-at [:maybe Time]]])
+
+(def Job
+  [:map
+   [:database-id :int]
+   [:name :string]
+   [:status :keyword]
+   [:conclusion [:maybe :keyword]]
+   [:started-at [:maybe Time]]
+   [:completed-at [:maybe Time]]
+   [:url :string]
+   [:steps [:vector Step]]])
+
+(def Run
+  "Holds the requested fields. `:jobs` is present in the result of `run-view`."
+  [:map {:closed true}
+   [:attempt {:optional true} :int]
+   [:conclusion {:optional true} [:maybe :keyword]]
+   [:created-at {:optional true} Time]
+   [:database-id {:optional true} :int]
+   [:display-title {:optional true} :string]
+   [:event {:optional true} :keyword]
+   [:head-branch {:optional true} [:maybe :string]]
+   [:head-sha {:optional true} :string]
+   [:jobs {:optional true} [:vector Job]]
+   [:name {:optional true} [:maybe :string]]
+   [:number {:optional true} :int]
+   [:started-at {:optional true} [:maybe Time]]
+   [:status {:optional true} :keyword]
+   [:updated-at {:optional true} Time]
+   [:url {:optional true} :string]
+   [:workflow-database-id {:optional true} :int]
+   [:workflow-name {:optional true} [:maybe :string]]])
+
+(def Runs [:vector Run])
+
+;; Releases
+
+(def ReleaseListOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:drafts? {:optional true} :boolean]
+   [:prereleases? {:optional true} :boolean]
+   [:limit {:optional true} Limit]))
+
+(def ReleaseViewOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:tag {:optional true} [:re "^[^\\x00-][^\\x00]*\\z"]]))
+
+(def ReleaseSummary
+  [:map {:closed true}
+   [:tag-name :string]
+   [:name [:maybe :string]]
+   [:draft? :boolean]
+   [:prerelease? :boolean]
+   [:latest? :boolean]
+   [:created-at Time]
+   [:published-at [:maybe Time]]])
+
+(def Releases [:vector ReleaseSummary])
+
+(def Asset
+  "`:size` is in bytes."
+  [:map
+   [:name :string]
+   [:label [:maybe :string]]
+   [:content-type :string]
+   [:size :int]
+   [:state :keyword]
+   [:download-count :int]
+   [:url :string]
+   [:created-at Time]
+   [:updated-at Time]])
+
+(def Release
+  [:map {:closed true}
+   [:tag-name :string]
+   [:name [:maybe :string]]
+   [:body [:maybe :string]]
+   [:draft? :boolean]
+   [:prerelease? :boolean]
+   [:author [:maybe User]]
+   [:target-commitish :string]
+   [:created-at Time]
+   [:published-at [:maybe Time]]
+   [:url :string]
+   [:assets [:vector Asset]]])
 
 ;; Errors
 

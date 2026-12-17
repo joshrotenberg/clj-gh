@@ -154,7 +154,7 @@
                  :description nil :url "https://github.com/a/b/runs/1"
                  :started-at "2026-12-14T21:12:03Z"
                  :completed-at "2026-12-14T21:12:04Z"}
-                {:bucket :fail :state :timed-out :workflow "CI" :event "push"}
+                {:bucket :fail :state :timed-out :workflow "CI" :event :push}
                 {:bucket :pending :state :in-progress :url nil :completed-at nil}]
                (map #(select-keys %1 %2)
                     (checks {})

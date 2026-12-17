@@ -15,7 +15,7 @@
         :org.babashka/cli {:coerce {:nses [:symbol] :vars [:symbol]}}}
   live-test {:doc "Read from GitHub with your gh login. Never part of ci."
              :depends [prepare-test]
-             :extra-paths ["live"]
+             :extra-paths ["live" "test"]
              :task (exec (quote cognitect.test-runner.api/test))
              :exec-args {:dirs ["live"]}}
   jvm-test {:doc "Run the tests on JVM Clojure."

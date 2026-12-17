@@ -115,12 +115,105 @@
   {:bucket ["bucket" enum]
    :completed-at ["completedAt" time*]
    :description ["description" text]
-   :event ["event" text]
+   :event ["event" enum]
    :name ["name" identity]
    :started-at ["startedAt" time*]
    :state ["state" enum]
    :url ["link" text]
    :workflow ["workflow" text]})
+
+(def repo-fields
+  {:archived? ["isArchived" boolean]
+   :created-at ["createdAt" identity]
+   ;; The name is empty before the first commit.
+   :default-branch ["defaultBranchRef" #(text (get % "name"))]
+   :description ["description" text]
+   :disk-usage ["diskUsage" identity]
+   :empty? ["isEmpty" boolean]
+   :fork-count ["forkCount" identity]
+   :fork? ["isFork" boolean]
+   :homepage-url ["homepageUrl" text]
+   :id ["id" identity]
+   :license ["licenseInfo" (fn [{:strs [key name]}] (when key {:key key :name name}))]
+   :name ["name" identity]
+   :name-with-owner ["nameWithOwner" identity]
+   :owner ["owner" user]
+   :parent ["parent" (fn [{:strs [owner name]}]
+                       (when name (str (get owner "login") "/" name)))]
+   :primary-language ["primaryLanguage" #(text (get % "name"))]
+   :private? ["isPrivate" boolean]
+   :pushed-at ["pushedAt" time*]
+   :ssh-url ["sshUrl" identity]
+   :stargazer-count ["stargazerCount" identity]
+   :template? ["isTemplate" boolean]
+   ;; Null when there are none.
+   :topics ["repositoryTopics" (each #(get % "name"))]
+   :updated-at ["updatedAt" identity]
+   :url ["url" identity]
+   :viewer-permission ["viewerPermission" enum]
+   :visibility ["visibility" enum]})
+
+(defn- step [{:strs [number name status conclusion startedAt completedAt]}]
+  {:number number
+   :name name
+   :status (enum status)
+   :conclusion (enum conclusion)
+   :started-at (time* startedAt)
+   :completed-at (time* completedAt)})
+
+(defn- job [{:strs [databaseId url steps] :as m}]
+  (-> (step m)
+      (dissoc :number)
+      (assoc :database-id databaseId :url url :steps (mapv step steps))))
+
+(def run-fields
+  {:attempt ["attempt" identity]
+   :conclusion ["conclusion" enum]
+   :created-at ["createdAt" identity]
+   :database-id ["databaseId" identity]
+   :display-title ["displayTitle" identity]
+   :event ["event" enum]
+   :head-branch ["headBranch" text]
+   :head-sha ["headSha" identity]
+   :jobs ["jobs" (each job)]
+   :name ["name" text]
+   :number ["number" identity]
+   :started-at ["startedAt" time*]
+   :status ["status" enum]
+   :updated-at ["updatedAt" identity]
+   :url ["url" identity]
+   :workflow-database-id ["workflowDatabaseId" identity]
+   :workflow-name ["workflowName" text]})
+
+(defn- asset [{:strs [name label contentType size state downloadCount url
+                      createdAt updatedAt]}]
+  {:name name
+   :label (text label)
+   :content-type contentType
+   :size size
+   :state (enum state)
+   :download-count downloadCount
+   :url url
+   :created-at createdAt
+   :updated-at updatedAt})
+
+(def release-list-fields
+  {:created-at ["createdAt" identity]
+   :draft? ["isDraft" boolean]
+   :latest? ["isLatest" boolean]
+   :name ["name" text]
+   :prerelease? ["isPrerelease" boolean]
+   :published-at ["publishedAt" time*]
+   :tag-name ["tagName" identity]})
+
+(def release-view-fields
+  (-> release-list-fields
+      (dissoc :latest?)
+      (assoc :assets ["assets" (each asset)]
+             :author ["author" user]
+             :body ["body" text]
+             :target-commitish ["targetCommitish" identity]
+             :url ["url" identity])))
 
 (defn pr-file
   "Convert a file from the REST API. The status names match those of clj-git."

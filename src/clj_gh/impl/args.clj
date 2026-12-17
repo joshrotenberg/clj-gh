@@ -120,3 +120,51 @@
         [owner name] (or (take-last 2 parts) ["{owner}" "{repo}"])]
     (cond-> {:path (str "repos/" owner "/" name "/" path)}
       (= 3 (count parts)) (assoc :host (first parts)))))
+
+(defn- native-enum
+  ":in-progress to \"in_progress\"."
+  [k]
+  (str/replace (name k) "-" "_"))
+
+(defn repo-view [{:keys [repo]}]
+  (cond-> ["repo" "view"] repo (conj repo)))
+
+(defn repo-list [{:keys [owner visibility archived? fork? language topics limit]}]
+  (-> ["repo" "list"]
+      (cond->
+       owner (conj owner)
+       visibility (conj (str "--visibility=" (name visibility)))
+       (some? archived?) (conj (if archived? "--archived" "--no-archived"))
+       (some? fork?) (conj (if fork? "--fork" "--source"))
+       language (conj (str "--language=" language))
+       limit (conj (str "--limit=" limit)))
+      (into (map #(str "--topic=" (list-value %))) topics)))
+
+(defn run-list [{:keys [workflow branch commit event status user limit] :as opts}]
+  (-> ["run" "list"]
+      (into (repo-flag opts))
+      (cond->
+       workflow (conj (str "--workflow=" workflow))
+       branch (conj (str "--branch=" branch))
+       commit (conj (str "--commit=" commit))
+       event (conj (str "--event=" (native-enum event)))
+       status (conj (str "--status=" (native-enum status)))
+       user (conj (str "--user=" user))
+       limit (conj (str "--limit=" limit)))))
+
+(defn run-view [{:keys [run-id attempt] :as opts}]
+  (-> ["run" "view" (str run-id)]
+      (into (repo-flag opts))
+      (cond-> attempt (conj (str "--attempt=" attempt)))))
+
+(defn release-list [{:keys [drafts? prereleases? limit] :as opts}]
+  (-> ["release" "list"]
+      (into (repo-flag opts))
+      (cond->
+       (false? drafts?) (conj "--exclude-drafts")
+       (false? prereleases?) (conj "--exclude-pre-releases")
+       limit (conj (str "--limit=" limit)))))
+
+(defn release-view [{:keys [tag] :as opts}]
+  (-> (cond-> ["release" "view"] tag (conj tag))
+      (into (repo-flag opts))))

@@ -407,3 +407,115 @@
 
       (re-find #"^no (?:required )?checks reported" err) []
       :else (throw (error/command-error :pr-checks result)))))
+
+(def ^:private repo-list-fields
+  [:name-with-owner :description :visibility :archived? :fork? :primary-language
+   :topics :stargazer-count :pushed-at :url])
+
+(def ^:private repo-view-fields
+  (into repo-list-fields
+        [:name :owner :parent :default-branch :empty? :template? :homepage-url
+         :license :ssh-url :fork-count :disk-usage :viewer-permission
+         :created-at :updated-at]))
+
+(defn repo-view
+  "Read a repository.
+
+  - `:repo` `\"owner/name\"` or `\"host/owner/name\"` (default: the repository in
+    `:cwd`)
+  - `:fields` vector of fields to return. See `clj-gh.schema/RepoField`.
+
+  `:default-branch`, `:parent` and `:primary-language` are names. `:disk-usage`
+  is in kilobytes."
+  {:malli/schema [:=> [:cat schema/RepoViewOptions] schema/Repository]}
+  [{:keys [fields] :or {fields repo-view-fields} :as opts}]
+  (error/check-options! :repo-view schema/RepoViewOptions opts)
+  (fetch :repo-view opts (args/repo-view opts)
+         resource/parse-one resource/repo-fields fields))
+
+(defn repo-list
+  "List the repositories of a user or organization, last pushed first.
+
+  - `:owner` login (default: the current user)
+  - `:visibility` `:public`, `:private` or `:internal`
+  - `:archived?` only archived ones, or with false only others
+  - `:fork?` only forks, or with false only others
+  - `:language` primary language
+  - `:topics` vector of topics. A repository must have all of them.
+  - `:limit` maximum number (default: gh's, which is 30). When the result has
+    this many, there can be more.
+  - `:fields` as in `repo-view`"
+  {:malli/schema [:=> [:cat schema/RepoListOptions] schema/Repositories]}
+  [{:keys [fields] :or {fields repo-list-fields} :as opts}]
+  (error/check-options! :repo-list schema/RepoListOptions opts)
+  (fetch :repo-list opts (args/repo-list opts)
+         resource/parse-many resource/repo-fields fields))
+
+(def ^:private run-list-fields
+  (vec (rest schema/RunField)))
+
+(defn run-list
+  "List workflow runs, newest first.
+
+  - `:repo` as in `repo-view`
+  - `:workflow` name, file name or id
+  - `:branch`, `:commit` (full SHA), `:user` (login)
+  - `:event` such as `:push` or `:pull-request`
+  - `:status` a status such as `:in-progress`, or a conclusion such as `:failure`
+  - `:limit` maximum number (default: gh's, which is 20). When the result has
+    this many, there can be more.
+  - `:fields` vector of fields to return (default: all)
+
+  `:database-id` is the id for `run-view`. `:conclusion` is nil until the run is
+  complete."
+  {:malli/schema [:=> [:cat schema/RunListOptions] schema/Runs]}
+  [{:keys [fields] :or {fields run-list-fields} :as opts}]
+  (error/check-options! :run-list schema/RunListOptions opts)
+  (fetch :run-list opts (args/run-list opts)
+         resource/parse-many resource/run-fields fields))
+
+(defn run-view
+  "Read a workflow run with its jobs and their steps.
+
+  - `:run-id` (required)
+  - `:attempt` number (default: the latest)
+  - `:repo` as in `repo-view`
+
+  Returns every field of `run-list`, and `:jobs`."
+  {:malli/schema [:=> [:cat schema/RunViewOptions] schema/Run]}
+  [opts]
+  (error/check-options! :run-view schema/RunViewOptions opts)
+  (fetch :run-view opts (args/run-view opts)
+         resource/parse-one resource/run-fields (conj run-list-fields :jobs)))
+
+(defn release-list
+  "List releases, newest first.
+
+  - `:repo` as in `repo-view`
+  - `:drafts?`, `:prereleases?` with false, leave them out
+  - `:limit` maximum number (default: gh's, which is 30). When the result has
+    this many, there can be more.
+
+  Each has `:tag-name`, `:name`, `:draft?`, `:prerelease?`, `:latest?`,
+  `:created-at` and `:published-at`. GitHub shows drafts only to people who can
+  write to the repository."
+  {:malli/schema [:=> [:cat schema/ReleaseListOptions] schema/Releases]}
+  [opts]
+  (error/check-options! :release-list schema/ReleaseListOptions opts)
+  (fetch :release-list opts (args/release-list opts)
+         resource/parse-many resource/release-list-fields
+         (keys resource/release-list-fields)))
+
+(defn release-view
+  "Read a release with its notes and assets.
+
+  - `:tag` (default: the latest release)
+  - `:repo` as in `repo-view`
+
+  Throws `:not-found` when there is no such release."
+  {:malli/schema [:=> [:cat schema/ReleaseViewOptions] schema/Release]}
+  [opts]
+  (error/check-options! :release-view schema/ReleaseViewOptions opts)
+  (fetch :release-view opts (args/release-view opts)
+         resource/parse-one resource/release-view-fields
+         (keys resource/release-view-fields)))

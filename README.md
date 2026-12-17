@@ -74,6 +74,25 @@ return. For GitHub's own data, use `api` or `graphql`.
 Failed checks are part of the result, not an error. `issue-comments` also reads
 the conversation of a pull request.
 
+### Repositories, workflow runs and releases
+
+```clojure
+(gh/repo-view {:repo "cli/cli" :fields [:default-branch :license :topics]})
+;; => {:default-branch "trunk"
+;;     :license {:key "mit" :name "MIT License"}
+;;     :topics ["github-api-v4" "cli" "git" "golang"]}
+
+(gh/repo-list {:owner "cli" :archived? false :limit 50})
+
+(gh/run-list {:repo "cli/cli" :workflow "lint.yml" :status :failure :limit 5})
+(gh/run-view {:repo "cli/cli" :run-id 49898620894})   ; with :jobs and steps
+
+(gh/release-list {:repo "cli/cli" :prereleases? false})
+(gh/release-view {:repo "cli/cli" :tag "v2.108.0"})  ; with :body and :assets
+```
+
+Without `:tag`, `release-view` reads the latest release.
+
 ### Common options
 
 Every operation takes one map. These options are common to all of them:

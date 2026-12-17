@@ -54,6 +54,8 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
 
 - Field names are gh's names in kebab case. Boolean fields drop `is` and end in
   `?`, so `isPinned` is `:pinned?`.
+- Where gh has an object and only its name matters, the value is the name, as in
+  `:default-branch`, `:parent` and `:primary-language`.
 - Fixed values such as `NOT_PLANNED` become keywords such as `:not-planned`.
   Names that people choose, such as labels, stay strings.
 - gh prints an empty string for some missing values. The result has nil.

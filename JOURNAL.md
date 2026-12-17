@@ -4,8 +4,7 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Inspection: workflow runs, repositories, labels, milestones, releases,
-   search.
+1. Inspection: labels, milestones, search.
 2. Mutations: issues, comments, labels, assignments, pull requests, reviews,
    merges, milestones, releases, workflow dispatch.
 3. Contract review: generative tests for parsers and output contracts,
@@ -15,6 +14,26 @@ Newest interval first. The remaining work list is at the top.
 
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 6: repositories, workflow runs and releases (2026-12-17)
+
+- Library: clj-gh
+- Objective: read repositories, workflow runs with jobs, and releases.
+- Acceptance: empty repositories, unfinished runs and drafts have nil where
+  there is no value. Missing repositories, runs, workflows, releases and owners
+  are `:not-found`. No results is an empty vector.
+- Implemented: `repo-view`, `repo-list`, `run-list`, `run-view`, `release-list`
+  and `release-view`.
+- Verification: `bb ci` passes on both runtimes. 54 tests with 610 assertions.
+  `bb live-test` passes (7 tests, read only).
+- Changed: `:event` in `pr-checks` is a keyword, as in `run-list`.
+- Open problems: no operation for run logs; use `exec`. The fixtures for an
+  empty repository, a draft release and an unfinished job are written by hand.
+- Decisions: releases have no `:fields` option, because the list is small and
+  the view is one item.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: init, stage and commit in clj-git. Then labels, milestones and search
+  here.
 
 ## Fix: URL credentials (2026-12-17)
 

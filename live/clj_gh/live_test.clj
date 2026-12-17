@@ -1,6 +1,7 @@
 (ns clj-gh.live-test
   "Opt-in checks against GitHub with the user's gh login. Read only."
-  (:require [clj-gh.core :as gh]
+  (:require [clj-gh.contract :refer [valid]]
+            [clj-gh.core :as gh]
             [clj-gh.schema :as schema]
             [clojure.test :refer [deftest is testing]]
             [malli.core :as m]))
@@ -62,6 +63,22 @@
     (is (m/validate schema/Checks (gh/pr-checks pr-opts)))
     (is (= [] (gh/pr-checks (assoc opts :number 1))))
     (is (re-find #"^diff --git " (gh/pr-diff (assoc opts :number 1))))))
+
+(deftest repositories-runs-and-releases
+  (let [opts {:repo "cli/cli" :timeout-ms 60000}
+        repo (gh/repo-view (assoc opts :fields (vec (rest schema/RepoField))))
+        run (first (gh/run-list (assoc opts :status :success :limit 1)))
+        release (gh/release-view opts)]
+    (is (m/validate schema/Repository repo))
+    (is (= "trunk" (:default-branch repo)))
+    (is (= 2 (count (valid schema/Repositories
+                           (gh/repo-list {:owner "cli" :limit 2 :timeout-ms 60000})))))
+    (is (= :success (:conclusion (valid schema/Run run))))
+    (is (seq (:jobs (valid schema/Run
+                           (gh/run-view (assoc opts :run-id (:database-id run)))))))
+    (is (seq (:assets (valid schema/Release release))))
+    (is (some #(= (:tag-name release) (:tag-name %))
+              (valid schema/Releases (gh/release-list (assoc opts :limit 5)))))))
 
 (deftest missing-repository
   (let [data (try (gh/api {:path "repos/cli/no-such-repository-clj-gh"
