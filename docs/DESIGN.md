@@ -122,3 +122,14 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
 - gh cannot combine pagination with a request body, so variables there are
   scalars. Strings use `--raw-field`. `--field` would read a file for a value
   that starts with `@`.
+
+## Contracts
+
+- Schemas are Malli syntax in plain data, without a dependency on Malli. Public
+  functions refer to them in `:malli/schema` metadata.
+- A test goes through all public functions and compares the docstring with the
+  schema. Another test calls each one with random valid options, and checks that
+  no value can be read as a flag.
+- The metadata is enough for documentation, validation and a list of operations.
+  Descriptions of single options are only in the docstrings. They are not copied
+  to the schemas, because there would be two texts to maintain.

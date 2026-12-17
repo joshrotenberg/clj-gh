@@ -4,8 +4,8 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Contract review: generative tests for parsers and output contracts,
-   capability metadata, workflow examples.
+1. Contract review: generative tests for parsers and output contracts, workflow
+   examples.
 
 ## For the owner
 
@@ -13,6 +13,26 @@ Newest interval first. The remaining work list is at the top.
   repository made for that purpose.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 11: metadata and random options (2026-12-17)
+
+- Library: both
+- Objective: find out whether function metadata can serve documentation,
+  validation and discovery, and keep it correct.
+- Acceptance: a test finds every public function through its namespace. It fails
+  when an option has no documentation, when a documented option does not exist,
+  or when a value from the options can be read as a flag.
+- Implemented: `metadata_test.clj` and `generate.clj` in the tests, and a
+  contract for `error-data`.
+- Verification: `bb ci` passes on both runtimes. 80 tests with 1964 assertions.
+  The same test in clj-git failed when a protection was removed on purpose.
+- Result: the metadata is enough, and a registry is not needed. The README has an
+  example.
+- Open problems: strings in the test come from a fixed list. Rules between
+  options, such as a body for `:comment` reviews, are in docstrings and not in
+  schemas.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: random input for the parsers.
 
 ## Interval 10: labels, milestones, releases, workflows (2026-12-17)
 
