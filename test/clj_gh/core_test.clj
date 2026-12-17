@@ -56,11 +56,32 @@
                (select-keys (gh/exec {:program (fake/program dir) :env env
                                       :args ["auth" "status" "--show-token"]})
                             [:out :err])))))
+    (testing "in custom headers, error messages and responses"
+      (let [canary "c4nary-value-123"
+            body (str "{\"message\":\"Bad header " canary " ghp_echoed1\"}")]
+        (with-gh [dir [{:out (str "HTTP/2.0 400 Bad Request\r\nContent-Type: application/json"
+                                  "\r\n\r\n" body)
+                        :err (str "gh: Bad header " canary " (HTTP 400)\n") :exit 1}
+                       {:out "" :err (str "> X-Api-Key: " canary "\n") :exit 0}]]
+          (let [opts {:program (fake/program dir) :env env}
+                data (failure #(gh/api (assoc opts :path "x"
+                                              :headers {"X-Api-Key" canary})))]
+            (is (= :invalid-request (:kind data)))
+            (is (some #{"--header=X-Api-Key: REDACTED"} (:args data)))
+            (is (not (re-find #"c4nary|ghp_echoed|t0ken" (pr-str data)))))
+          (testing "exec keeps output, but not arguments and diagnostics"
+            (let [result (gh/exec {:program (fake/program dir) :env env
+                                   :args ["api" "x" "-H" (str "X-Api-Key: " canary)]})]
+              (is (not (re-find #"c4nary" (pr-str result))))
+              (is (= ["api" "x" "-H" "X-Api-Key: REDACTED"] (:args result))))))))
     (testing "by commands that print a credential, which do not run"
       (with-gh [dir []]
         (is (= :invalid-options
                (:kind (failure #(gh/exec {:program (fake/program dir)
                                           :args ["auth" "token"]})))))
+        (is (= :invalid-options
+               (:kind (failure #(gh/exec {:program (fake/program dir)
+                                          :args ["config" "get" "oauth_token"]})))))
         (is (empty? (fake/calls dir)))))))
 
 (def ^:private accounts-json

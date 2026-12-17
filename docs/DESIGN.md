@@ -36,12 +36,19 @@ conventions in both projects.
 
 ## Credentials
 
-- Known token values from the environment, strings in GitHub's token formats,
-  authorization headers and URL credentials are removed from all error data.
-- The same applies to the output of `gh auth` commands. Commands that exist to
-  print a credential are refused.
+- Known token values from the environment, values of request headers,
+  strings in GitHub's token formats, authorization headers and URL credentials
+  are removed from all error data.
+- Every request header can hold a credential, except `Accept`, `Content-Type`
+  and `X-GitHub-Api-Version`. Their values are replaced in arguments that the
+  library returns, whatever their length. Values of 8 characters or more are
+  also removed from any other text of the same call.
+- The same applies to the output of `gh auth` commands, and to the arguments
+  and stderr of `exec`. Commands that exist to print a credential are refused:
+  `gh auth token`, `gh auth git-credential` and `gh config get` of a token.
 - The output of other commands is not changed, because silent edits to issue
   text or file content would be wrong data.
+- Credentials belong in gh's own login or in `GH_TOKEN`, not in arguments.
 - `auth-status` copies known keys only.
 
 ## JSON
@@ -127,7 +134,14 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
   `type`. Errors without a type are problems with the query, which makes them
   `:invalid-request`.
 - `graphql-pages` refuses a query without the parts that gh needs for the next
-  page, because gh would return the first page only and report success.
+  page, because gh would return the first page only and report success. The
+  check ignores comments and strings, and requires that the first `pageInfo` of
+  the document belongs to the connection with `after: $endCursor`, because gh
+  follows the first one in the response.
+- gh also stops without an error when `hasNextPage` is true and `endCursor` is
+  null. `graphql-pages` reads the response as gh does and throws `:incomplete`
+  unless the last page has `hasNextPage` false. An incomplete list must never
+  look complete.
 - gh cannot combine pagination with a request body, so variables there are
   scalars. Strings use `--raw-field`. `--field` would read a file for a value
   that starts with `@`.
@@ -149,6 +163,13 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
 - A test goes through all public functions and compares the docstring with the
   schema. Another test calls each one with random valid options, and checks that
   no value can be read as a flag.
+- `:clj-gh/effect` metadata is `:read`, `:write`, `:unknown` or `:none`. Every
+  name that ends in `!` is `:write`, and only those. `exec` is `:unknown`,
+  because it runs any gh command. A test checks this for every public var.
+- The library is not a sandbox. `api!` and `graphql!` have the authority of the
+  account, and `:program`, `:env`, `:cwd`, `:headers` and `:in` reach the machine
+  or the request directly. A caller that exposes operations to someone else
+  chooses which functions and options to allow.
 - The metadata is enough for documentation, validation and a list of operations.
   Descriptions of single options are only in the docstrings. They are not copied
   to the schemas, because there would be two texts to maintain.

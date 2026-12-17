@@ -49,3 +49,17 @@
       (is (= {"if-match" "I"} (:headers (parse/response "HTTP/2.0 200 OK\r\nIF-MATCH: I\r\n\r\n{}"))))
       (is (= "--method=OPTIONS" (second (args/api {:path "x" :method :options}))))
       (finally (Locale/setDefault default)))))
+
+(deftest page-infos
+  (are [out expected] (= expected (parse/page-infos out))
+    "[]" []
+    "[{\"data\":{\"x\":{\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"a\"}}}},{\"data\":{\"x\":{\"pageInfo\":{\"endCursor\":null,\"hasNextPage\":false}}}}]"
+    [{:has-next-page true :end-cursor "a"} {:has-next-page false}]
+    ;; Keys named like the fields outside pageInfo do not count.
+    "[{\"data\":{\"hasNextPage\":true,\"endCursor\":\"x\",\"s\":\"pageInfo\"}}]" [{}]
+    ;; Strings with brackets and escaped quotes.
+    "[{\"data\":{\"t\":\"{[\\\"]}\",\"x\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"b\"}}}}]"
+    [{:has-next-page false :end-cursor "b"}]
+    ;; Like gh, a later pageInfo fills in what an earlier one lacked.
+    "[{\"data\":{\"a\":{\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":null}},\"b\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"c\"}}}}]"
+    [{:has-next-page false :end-cursor "c"}]))

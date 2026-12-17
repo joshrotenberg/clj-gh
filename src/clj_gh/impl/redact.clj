@@ -1,6 +1,7 @@
 (ns clj-gh.impl.redact
   "Removes credentials from text."
-  (:require [clojure.string :as str]))
+  (:require [clojure.string :as str])
+  (:import [java.util Locale]))
 
 (def ^:private token-variables
   ["GH_TOKEN" "GITHUB_TOKEN" "GH_ENTERPRISE_TOKEN" "GITHUB_ENTERPRISE_TOKEN"])
@@ -23,6 +24,67 @@
       (str/replace #"(?i)(authorization:\s*)[^\r\n]+" "$1REDACTED")
       (str/replace #"(?i)\b(https?://)[^/\s\"]+@" "$1REDACTED@")))
 
+(def ^:private plain-headers
+  "Request headers whose values are kept. Any other header can hold a credential."
+  #{"accept" "content-type" "x-github-api-version"})
+
+(def ^:private header-flag
+  ;; `--header=V`, or `-H` alone, attached, with `=`, or after the boolean `-i`.
+  #"(?s)(--header=|-i*H=?)(.*)")
+
+(defn- header
+  "The `[name value]` of the text of a header, `N: V`, or nil."
+  [text]
+  (when-let [[_ name value] (re-matches #"(?s)([!#$%&'*+.^_`|~0-9A-Za-z-]+):\s*(.*)" text)]
+    [name value]))
+
+(defn- header-values
+  "The arguments that hold a header, as `[index prefix]`. The text of the header
+  follows `prefix` in that argument. A flag without its value names the next
+  argument, with an empty prefix."
+  [args]
+  (keep-indexed
+   (fn [i arg]
+     (let [previous (when (pos? i) (nth args (dec i)))
+           [_ flag text] (re-matches header-flag arg)]
+       (cond
+         (and previous (or (= "--header" previous) (re-matches #"-i*H" previous))) [i ""]
+         (and flag (seq text)) [i flag])))
+   args))
+
+(defn- secret-value
+  "The value of a header that can hold a credential, or nil."
+  [text]
+  (when-let [[name value] (header text)]
+    (when-not (or (contains? plain-headers (.toLowerCase ^String name Locale/ROOT))
+                  (str/blank? value))
+      value)))
+
+(defn header-secrets
+  "The values of request headers in `args` that can hold a credential, as
+  secrets for `redact`. Short values are ignored, as in `secrets`."
+  [args]
+  (->> (header-values args)
+       (keep (fn [[i prefix]] (secret-value (subs (nth args i) (count prefix)))))
+       (filter #(<= 8 (count %)))
+       distinct
+       vec))
+
+(defn redact-args
+  "`args` with `redact` applied to each, and the values of request headers other
+  than `plain-headers` replaced, whatever their length."
+  [secrets args]
+  (let [headers (into {} (header-values args))]
+    (vec (map-indexed
+          (fn [i arg]
+            (let [prefix (headers i)
+                  text (when prefix (subs arg (count prefix)))]
+              (if (and text (secret-value text))
+                (let [[_ name] (re-matches #"(?s)(.*?:\s*).*" text)]
+                  (str prefix name "REDACTED"))
+                (redact secrets arg))))
+          args))))
+
 (defn- words [args]
   (remove #(str/starts-with? % "-") args))
 
@@ -30,7 +92,12 @@
   (= "auth" (first (words args))))
 
 (defn prints-credentials?
-  "Whether a gh command exists to print a credential."
+  "Whether a gh command exists to print a credential: `gh auth token`,
+  `gh auth git-credential`, or `gh config get` of a token that gh keeps in its
+  configuration file."
   [args]
-  (boolean (and (auth-command? args)
-                (some #{"token" "git-credential"} (words args)))))
+  (let [[command & more :as words] (words args)]
+    (boolean (or (and (auth-command? args)
+                      (some #{"token" "git-credential"} words))
+                 (and (= "config" command) (= "get" (first more))
+                      (some #(re-find #"(?i)token" %) (rest more)))))))

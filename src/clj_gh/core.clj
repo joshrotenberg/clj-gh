@@ -10,7 +10,11 @@
   - `:cwd` directory to run in (default: the directory of this process)
   - `:env` map of environment variables to add
   - `:program` gh executable (default: \"gh\")
-  - `:timeout-ms` stop gh after this long (default: no limit)"
+  - `:timeout-ms` stop gh after this long (default: no limit)
+
+  Each public var has `:clj-gh/effect` metadata: `:read` reads from GitHub,
+  `:write` changes something there, `:unknown` can do either, and `:none` runs
+  nothing. `exec` is `:unknown`, because it runs any gh command."
   (:require [cheshire.core :as json]
             [clj-gh.impl.args :as args]
             [clj-gh.impl.check :as check]
@@ -19,7 +23,9 @@
             [clj-gh.impl.process :as process]
             [clj-gh.impl.redact :as redact]
             [clj-gh.impl.resource :as resource]
-            [clj-gh.schema :as schema]))
+            [clj-gh.schema :as schema]
+            [clojure.string :as str]
+            [clojure.walk :as walk]))
 
 (defn- common [opts]
   (select-keys opts [:cwd :env :program :timeout-ms]))
@@ -45,7 +51,8 @@
 (defn error-data
   "The structured data of an exception thrown by this library, or nil for any
   other exception."
-  {:malli/schema [:=> [:cat :any] [:maybe schema/ErrorData]]}
+  {:clj-gh/effect :none
+   :malli/schema [:=> [:cat :any] [:maybe schema/ErrorData]]}
   [e]
   (let [data (ex-data e)]
     (when (= :clj-gh/error (:type data)) data)))
@@ -57,9 +64,12 @@
   - `:in` text for standard input
   - `:check?` throw when the exit status is not zero (default true)
 
-  Returns `{:args :exit :out :err}`. The output of `gh auth` commands has
-  credentials removed, and `gh auth token` is refused with `:invalid-options`."
-  {:malli/schema [:=> [:cat schema/ExecOptions] schema/ExecResult]}
+  Returns `{:args :exit :out :err}`. Credentials are removed from `:args`, from
+  `:err` and from the output of `gh auth` commands. Other output is unchanged.
+  Commands that print a credential, such as `gh auth token`, are refused with
+  `:invalid-options`."
+  {:clj-gh/effect :unknown
+   :malli/schema [:=> [:cat schema/ExecOptions] schema/ExecResult]}
   [{:keys [args] :as opts}]
   (error/check-options! :exec schema/ExecOptions opts)
   (when (redact/prints-credentials? args)
@@ -69,10 +79,10 @@
   (let [run (if (:check? opts true) process/run-ok process/run)
         {:keys [secrets] :as result}
         (run :exec (assoc (common opts) :args args :in (:in opts)))]
-    (cond-> (dissoc result :secrets)
-      (redact/auth-command? args)
-      (-> (update :out #(redact/redact secrets %))
-          (update :err #(redact/redact secrets %))))))
+    (cond-> (-> (dissoc result :secrets)
+                (update :args #(redact/redact-args secrets %))
+                (update :err #(redact/redact secrets %)))
+      (redact/auth-command? args) (update :out #(redact/redact secrets %)))))
 
 (defn- encode-body [op path body]
   (try
@@ -117,7 +127,8 @@
   It is a string when the response is not JSON, and nil when it is empty.
   Header names are lower case. An HTTP error throws, with the same map in
   `:response` of the error data."
-  {:malli/schema [:=> [:cat schema/ApiOptions] schema/Response]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/ApiOptions] schema/Response]}
   [opts]
   (error/check-options! :api schema/ApiOptions opts)
   (api* :api opts))
@@ -130,7 +141,8 @@
 
   The request is sent once. After `:timeout` or `:unavailable` the change may
   have happened, so inspect the resource before trying again."
-  {:malli/schema [:=> [:cat schema/ApiMutationOptions] schema/Response]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/ApiMutationOptions] schema/Response]}
   [opts]
   (error/check-options! :api! schema/ApiMutationOptions opts)
   (api* :api! opts))
@@ -140,7 +152,8 @@
 
   Returns a vector with the body of each page. There is no limit on the number
   of pages. `:query {:per_page 100}` reduces the number of requests."
-  {:malli/schema [:=> [:cat schema/ApiOptions] schema/Pages]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/ApiOptions] schema/Pages]}
   [opts]
   (error/check-options! :api-pages schema/ApiOptions opts)
   (api-pages* :api-pages opts))
@@ -173,7 +186,8 @@
   Returns the `data` of the response with string keys. Any error in the response
   throws. GitHub can send data and errors together. The partial data is then in
   `[:response :body \"data\"]` of the error data."
-  {:malli/schema [:=> [:cat schema/GraphqlOptions] schema/GraphqlData]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/GraphqlOptions] schema/GraphqlData]}
   [{:keys [query] :as opts}]
   (error/check-options! :graphql schema/GraphqlOptions opts)
   (when (args/mutation? query)
@@ -186,33 +200,75 @@
 
   The request is sent once. After an error the change may have happened, because
   GitHub runs the mutations of a document one after the other."
-  {:malli/schema [:=> [:cat schema/GraphqlOptions] schema/GraphqlData]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/GraphqlOptions] schema/GraphqlData]}
   [opts]
   (error/check-options! :graphql! schema/GraphqlOptions opts)
   (graphql* :graphql! opts))
+
+(defn- page-error
+  "The error for a page of `graphql-pages` that has errors. gh exits with a
+  failure status then, so this is a second line of defense."
+  [op result clean]
+  (when-let [page (first (filter #(seq (get % "errors")) clean))]
+    (let [first-error (first (get page "errors"))
+          message (or (when (map? first-error) (get first-error "message"))
+                      "GraphQL error")]
+      (error/error op (error/classify {:exit 0 :err ""
+                                       :response {:status 200 :body page}})
+                   (str message)
+                   (-> result (dissoc :out) (assoc :pages clean))))))
+
+(defn- incomplete-error
+  "The error when gh stopped before the last page. gh stops without an error
+  when the first `pageInfo` of a page has no `hasNextPage`, or `hasNextPage` is
+  true without an `endCursor`."
+  [op result pages infos]
+  (let [{:keys [has-next-page] :as info} (peek infos)]
+    (when-not (false? has-next-page)
+      (error/error op :incomplete
+                   (if (contains? info :has-next-page)
+                     "gh stopped before the last page: hasNextPage is true without an endCursor"
+                     "gh stopped before the last page: the response has no pageInfo with hasNextPage")
+                   (-> result (dissoc :out) (assoc :pages pages))))))
 
 (defn graphql-pages
   "Read every page of a GraphQL connection.
 
   Takes the options of `graphql` except `:operation-name`. The query must declare
   an `$endCursor: String` variable, use it as `after`, and select
-  `pageInfo {hasNextPage endCursor}`. Variables must be strings, integers,
+  `pageInfo {hasNextPage endCursor}`. gh follows the first `pageInfo` in the
+  response, so select it before any other. Variables must be strings, integers,
   booleans or nil.
 
   Returns a vector with the `data` of each page. There is no limit on the number
-  of pages."
-  {:malli/schema [:=> [:cat schema/GraphqlPagesOptions] schema/GraphqlPages]}
+  of pages. A page with errors throws. When gh stops before `hasNextPage` is
+  false, for example because `endCursor` is null, the error has kind
+  `:incomplete`. In both cases `:pages` of the error data holds the responses
+  that were read."
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/GraphqlPagesOptions] schema/GraphqlPages]}
   [{:keys [query] :as opts}]
   (error/check-options! :graphql-pages schema/GraphqlPagesOptions opts)
   (when (args/mutation? query)
     (reject-query! :graphql-pages "must not define a mutation"))
   (when-not (args/paginated? query)
-    (reject-query! :graphql-pages "must use $endCursor and select pageInfo {hasNextPage endCursor}"))
+    (reject-query! :graphql-pages "must declare $endCursor: String, use it as after, and select pageInfo {hasNextPage endCursor}"))
   (let [result (apply gh :graphql-pages opts (args/graphql-pages opts))
-        pages (:value (parse/json (:out result)))]
-    (parsed :graphql-pages result schema/GraphqlPages
-            (when (and (vector? pages) (every? #(map? (get % "data")) pages))
-              (mapv #(get % "data") pages)))))
+        pages (:value (parse/json (:out result)))
+        pages (when (and (vector? pages) (seq pages) (every? map? pages)) pages)
+        ;; Error data gets the responses without credentials.
+        clean (delay (walk/postwalk #(cond->> % (string? %) (redact/redact (:secrets result)))
+                                    pages))]
+    (when pages
+      (some-> (page-error :graphql-pages result @clean) throw))
+    (let [data (parsed :graphql-pages result schema/GraphqlPages
+                       (when (and pages (every? #(map? (get % "data")) pages))
+                         (mapv #(get % "data") pages)))]
+      (some-> (incomplete-error :graphql-pages result @clean
+                                (parse/page-infos (:out result)))
+              throw)
+      data)))
 
 (defn auth-status
   "List the accounts that gh knows and test each one.
@@ -224,7 +280,8 @@
   and `:token-source`. `:state` is `:success` when the account works. A failed
   login or an unreachable host is reported in `:state` and `:error`, not thrown.
   `:token-source` names where gh found the token, never the token."
-  {:malli/schema [:=> [:cat schema/AuthStatusOptions] schema/AuthStatus]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/AuthStatusOptions] schema/AuthStatus]}
   [{:keys [host] :as opts}]
   (error/check-options! :auth-status schema/AuthStatusOptions opts)
   (let [result (apply gh :auth-status opts
@@ -266,7 +323,8 @@
 
   Returns a vector of maps with the requested fields. The default is every field
   except `:body`, `:comments`, `:id` and `:pinned?`."
-  {:malli/schema [:=> [:cat schema/IssueListOptions] schema/Issues]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/IssueListOptions] schema/Issues]}
   [{:keys [fields] :or {fields issue-list-fields} :as opts}]
   (error/check-options! :issue-list schema/IssueListOptions opts)
   (fetch :issue-list opts (args/issue-list opts) schema/Issues
@@ -283,7 +341,8 @@
   Throws `:not-found` when there is no such issue. GitHub numbers issues and pull
   requests together, and gh also answers for the number of a pull request. Its
   `:url` contains `/pull/`."
-  {:malli/schema [:=> [:cat schema/IssueViewOptions] schema/Issue]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/IssueViewOptions] schema/Issue]}
   [{:keys [fields] :or {fields (conj issue-list-fields :body)} :as opts}]
   (error/check-options! :issue-view schema/IssueViewOptions opts)
   (fetch :issue-view opts (args/issue-view opts) schema/Issue
@@ -297,7 +356,8 @@
 
   Returns a vector of maps with `:id`, `:database-id`, `:url`, `:author`,
   `:author-association`, `:body` and `:created-at`. `:author` is nil when the account is gone."
-  {:malli/schema [:=> [:cat schema/IssueCommentsOptions] schema/Comments]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/IssueCommentsOptions] schema/Comments]}
   [opts]
   (error/check-options! :issue-comments schema/IssueCommentsOptions opts)
   (:comments (fetch :issue-comments opts (args/issue-view opts) schema/Issue
@@ -338,7 +398,8 @@
 
   Returns a vector of maps with the requested fields. See
   `clj-gh.schema/PrField` for all of them."
-  {:malli/schema [:=> [:cat schema/PrListOptions] schema/Prs]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/PrListOptions] schema/Prs]}
   [{:keys [fields] :or {fields pr-list-fields} :as opts}]
   (error/check-options! :pr-list schema/PrListOptions opts)
   (fetch :pr-list opts (args/pr-list opts) schema/Prs
@@ -354,7 +415,8 @@
 
   GitHub computes `:mergeable` in the background. It is `:unknown` until then.
   Throws `:not-found` when there is no such pull request."
-  {:malli/schema [:=> [:cat schema/PrViewOptions] schema/Pr]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/PrViewOptions] schema/Pr]}
   [{:keys [fields] :or {fields pr-view-fields} :as opts}]
   (error/check-options! :pr-view schema/PrViewOptions opts)
   (fetch :pr-view opts (args/pr-view opts) schema/Pr
@@ -370,7 +432,8 @@
   `:state` (such as `:approved` or `:changes-requested`), `:body`,
   `:submitted-at` and `:commit-oid`. The comments of the conversation are in
   `issue-comments`."
-  {:malli/schema [:=> [:cat schema/PrOptions] schema/Reviews]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/PrOptions] schema/Reviews]}
   [opts]
   (error/check-options! :pr-reviews schema/PrOptions opts)
   (:reviews (fetch :pr-reviews opts (args/pr-view opts) schema/Pr
@@ -385,7 +448,8 @@
   Returns a vector of maps with `:path`, `:status`, `:additions` and
   `:deletions`, and `:orig-path` for renamed and copied files. GitHub returns at
   most 3000 files. Compare with `:changed-files` of `pr-view`."
-  {:malli/schema [:=> [:cat schema/PrOptions] schema/PrFiles]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/PrOptions] schema/PrFiles]}
   [{:keys [number] :as opts}]
   (error/check-options! :pr-files schema/PrOptions opts)
   (rest-list :pr-files opts (str "pulls/" number "/files") {} schema/PrFiles
@@ -398,10 +462,43 @@
   - `:repo` as in `issue-list`
 
   GitHub refuses very large diffs with HTTP status 406."
-  {:malli/schema [:=> [:cat schema/PrOptions] :string]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/PrOptions] :string]}
   [opts]
   (error/check-options! :pr-diff schema/PrOptions opts)
   (:out (apply gh :pr-diff opts (args/pr-diff opts))))
+
+(def ^:private failure-exits
+  "Some versions of gh exit with these when they print checks that failed or
+  are pending. Current gh exits with 0 when it prints JSON."
+  {1 #{:fail :cancel}
+   8 #{:pending}})
+
+(defn- checks-result?
+  "Whether a failure status only reports the state of the checks: stderr is
+  empty, and the checks have a state that gh reports with that status."
+  [{:keys [exit out err]}]
+  (let [buckets (get failure-exits exit)
+        checks (:value (parse/json out))]
+    (boolean (and buckets (str/blank? err) (vector? checks) (seq checks)
+                  (some #(and (map? %) (buckets (parse/enum (get % "bucket"))))
+                        checks)))))
+
+(defn- head-oid
+  "The id of the commit at the head of a pull request."
+  [op opts]
+  (:head-ref-oid (fetch op opts (args/pr-view opts) schema/Pr
+                        resource/parse-one resource/pr-fields [:head-ref-oid])))
+
+(defn- check-head!
+  "Throw `:conflict` unless the head of the pull request is `expected`."
+  [op opts expected moment]
+  (let [actual (head-oid op opts)]
+    (when (not= expected actual)
+      (throw (error/error op :conflict
+                          (str "The head of the pull request " moment " is " actual
+                               ", not " expected)
+                          {})))))
 
 (defn pr-checks
   "List the checks of the latest commit of a pull request.
@@ -409,27 +506,38 @@
   - `:number` (required)
   - `:repo` as in `issue-list`
   - `:required?` only the checks that are required to merge
+  - `:head-oid` full id of the commit that the checks must belong to. The head is
+    read before and after the checks, and another head throws `:conflict`.
+    Give it when the checks decide a merge or a review of that commit.
 
   Returns a vector of maps with `:name`, `:workflow`, `:event`, `:bucket`,
   `:state`, `:description`, `:url`, `:started-at` and `:completed-at`. `:bucket`
-  is `:pass`, `:fail`, `:pending`, `:skipping` or `:cancel`. The vector is empty
-  when there are no checks. Failed checks are data, not an error."
-  {:malli/schema [:=> [:cat schema/PrChecksOptions] schema/Checks]}
+  is `:pass`, `:fail`, `:pending`, `:skipping` or `:cancel`. Failed checks are
+  data, not an error.
+
+  The vector is empty when there are no checks, or with `:required?` when no
+  check is required. An empty vector does not mean that the checks passed."
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/PrChecksOptions] schema/Checks]}
   [opts]
   (error/check-options! :pr-checks schema/PrChecksOptions opts)
+  (when-let [expected (:head-oid opts)]
+    (check-head! :pr-checks opts expected "before reading the checks"))
   (let [fields (keys resource/check-fields)
         args (conj (args/pr-checks opts)
                    (resource/json-flag resource/check-fields fields))
         {:keys [exit out err] :as result}
-        (process/run :pr-checks (assoc (common opts) :args args))]
-    (cond
-      ;; gh can exit with a failure status because of the state of the checks.
-      (or (zero? exit) (parse/json out))
-      (parsed :pr-checks result schema/Checks
-              (resource/parse-many resource/check-fields fields out))
+        (process/run :pr-checks (assoc (common opts) :args args))
+        checks (cond
+                 (or (zero? exit) (checks-result? result))
+                 (parsed :pr-checks result schema/Checks
+                         (resource/parse-many resource/check-fields fields out))
 
-      (re-find #"^no (?:required )?checks reported" err) []
-      :else (throw (error/command-error :pr-checks result)))))
+                 (re-find #"^no (?:required )?checks reported" err) []
+                 :else (throw (error/command-error :pr-checks result)))]
+    (when-let [expected (:head-oid opts)]
+      (check-head! :pr-checks opts expected "after reading the checks"))
+    checks))
 
 (def ^:private repo-list-fields
   [:name-with-owner :description :visibility :archived? :fork? :primary-language
@@ -450,7 +558,8 @@
 
   `:default-branch`, `:parent` and `:primary-language` are names. `:disk-usage`
   is in kilobytes."
-  {:malli/schema [:=> [:cat schema/RepoViewOptions] schema/Repository]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/RepoViewOptions] schema/Repository]}
   [{:keys [fields] :or {fields repo-view-fields} :as opts}]
   (error/check-options! :repo-view schema/RepoViewOptions opts)
   (fetch :repo-view opts (args/repo-view opts) schema/Repository
@@ -470,7 +579,8 @@
   - `:limit` maximum number (default: gh's, which is 30). When the result has
     this many, there can be more.
   - `:fields` as in `repo-view`"
-  {:malli/schema [:=> [:cat schema/RepoListOptions] schema/Repositories]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/RepoListOptions] schema/Repositories]}
   [{:keys [fields] :or {fields repo-list-fields} :as opts}]
   (error/check-options! :repo-list schema/RepoListOptions opts)
   (fetch :repo-list opts (args/repo-list opts) schema/Repositories
@@ -493,7 +603,8 @@
 
   `:database-id` is the id for `run-view`. `:conclusion` is nil until the run is
   complete."
-  {:malli/schema [:=> [:cat schema/RunListOptions] schema/Runs]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/RunListOptions] schema/Runs]}
   [{:keys [fields] :or {fields run-list-fields} :as opts}]
   (error/check-options! :run-list schema/RunListOptions opts)
   (fetch :run-list opts (args/run-list opts) schema/Runs
@@ -507,7 +618,8 @@
   - `:repo` as in `repo-view`
 
   Returns every field of `run-list`, and `:jobs`."
-  {:malli/schema [:=> [:cat schema/RunViewOptions] schema/Run]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/RunViewOptions] schema/Run]}
   [opts]
   (error/check-options! :run-view schema/RunViewOptions opts)
   (fetch :run-view opts (args/run-view opts) schema/Run
@@ -524,7 +636,8 @@
   Each has `:tag-name`, `:name`, `:draft?`, `:prerelease?`, `:latest?`,
   `:created-at` and `:published-at`. GitHub shows drafts only to people who can
   write to the repository."
-  {:malli/schema [:=> [:cat schema/ReleaseListOptions] schema/Releases]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/ReleaseListOptions] schema/Releases]}
   [opts]
   (error/check-options! :release-list schema/ReleaseListOptions opts)
   (fetch :release-list opts (args/release-list opts) schema/Releases
@@ -538,7 +651,8 @@
   - `:repo` as in `repo-view`
 
   Throws `:not-found` when there is no such release."
-  {:malli/schema [:=> [:cat schema/ReleaseViewOptions] schema/Release]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/ReleaseViewOptions] schema/Release]}
   [opts]
   (error/check-options! :release-view schema/ReleaseViewOptions opts)
   (fetch :release-view opts (args/release-view opts) schema/Release
@@ -551,7 +665,8 @@
   - `:repo` as in `repo-view`
 
   Each has `:name`, `:description` and `:color`."
-  {:malli/schema [:=> [:cat schema/LabelListOptions] schema/Labels]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/LabelListOptions] schema/Labels]}
   [opts]
   (error/check-options! :label-list schema/LabelListOptions opts)
   (rest-list :label-list opts "labels" {} schema/Labels resource/rest-label))
@@ -565,7 +680,8 @@
   Each has `:number`, `:title`, `:description`, `:state`, `:open-issues`,
   `:closed-issues`, `:due-on`, `:created-at`, `:updated-at`, `:closed-at` and
   `:url`. The issue counts include pull requests."
-  {:malli/schema [:=> [:cat schema/MilestoneListOptions] schema/Milestones]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/MilestoneListOptions] schema/Milestones]}
   [{:keys [state] :as opts}]
   (error/check-options! :milestone-list schema/MilestoneListOptions opts)
   (rest-list :milestone-list opts "milestones" (if state {:state state} {})
@@ -618,7 +734,8 @@
   matches. The items have no body. See `issue-view` and `pr-view`.
 
   GitHub has a low rate limit for searches. Each 100 items are one request."
-  {:malli/schema [:=> [:cat schema/SearchIssuesOptions] schema/FoundIssues]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/SearchIssuesOptions] schema/FoundIssues]}
   [opts]
   (error/check-options! :search-issues schema/SearchIssuesOptions opts)
   (search :search-issues "search/issues" schema/FoundIssues resource/found-issue opts))
@@ -634,7 +751,8 @@
 
   Returns a map as in `search-issues`. The items have the same keys as in
   `repo-view`."
-  {:malli/schema [:=> [:cat schema/SearchReposOptions] schema/FoundRepos]}
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/SearchReposOptions] schema/FoundRepos]}
   [opts]
   (error/check-options! :search-repos schema/SearchReposOptions opts)
   (search :search-repos "search/repositories" schema/FoundRepos resource/found-repo opts))
@@ -679,7 +797,8 @@
   the issue as `:created`. Use `issue-edit!` then, because another attempt makes a
   second issue. After `:timeout` or `:unavailable` without `:created` the issue
   can exist. Look for it before another attempt."
-  {:malli/schema [:=> [:cat schema/IssueCreateOptions] schema/IssueRef]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/IssueCreateOptions] schema/IssueRef]}
   [{:keys [body assignees] :or {body ""} :as opts}]
   (error/check-options! :issue-create! schema/IssueCreateOptions opts)
   (let [result (gh-in :issue-create! opts (args/issue-create opts) body)
@@ -706,7 +825,8 @@
   At least one change is required. Returns `:number` and `:url`. gh uses several
   requests, so after an error some of the changes can be made. The number of a
   pull request changes the pull request."
-  {:malli/schema [:=> [:cat schema/IssueEditOptions] schema/IssueRef]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/IssueEditOptions] schema/IssueRef]}
   [{:keys [body] :as opts}]
   (error/check-options! :issue-edit! schema/IssueEditOptions opts)
   (check-rule! :issue-edit! (args/issue-edit-problem opts))
@@ -725,7 +845,8 @@
 
   Returns `{:changed? true}`, or false when it was closed before. Then the reason
   does not change either. The number of a pull request closes the pull request."
-  {:malli/schema [:=> [:cat schema/IssueCloseOptions] schema/Changed]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/IssueCloseOptions] schema/Changed]}
   [opts]
   (error/check-options! :issue-close! schema/IssueCloseOptions opts)
   (change-state! :issue-close! opts (args/issue-close opts)))
@@ -736,7 +857,8 @@
   - `:repo`, `:number` (required)
 
   Returns `{:changed? true}`, or false when it was open before."
-  {:malli/schema [:=> [:cat schema/IssueReopenOptions] schema/Changed]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/IssueReopenOptions] schema/Changed]}
   [opts]
   (error/check-options! :issue-reopen! schema/IssueReopenOptions opts)
   (change-state! :issue-reopen! opts (args/issue-reopen opts)))
@@ -749,7 +871,8 @@
 
   Returns `:database-id` and `:url`. After `:timeout` or `:unavailable` the
   comment can exist. Look for it before another attempt."
-  {:malli/schema [:=> [:cat schema/IssueCommentOptions] schema/CommentRef]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/IssueCommentOptions] schema/CommentRef]}
   [{:keys [body] :as opts}]
   (error/check-options! :issue-comment! schema/IssueCommentOptions opts)
   (let [result (gh-in :issue-comment! opts (args/issue-comment opts) body)]
@@ -763,7 +886,8 @@
   - `:body` Markdown (required)
 
   Returns `:database-id` and `:url`."
-  {:malli/schema [:=> [:cat schema/CommentEditOptions] schema/CommentRef]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/CommentEditOptions] schema/CommentRef]}
   [{:keys [comment-id body] :as opts}]
   (error/check-options! :comment-edit! schema/CommentEditOptions opts)
   (let [response (api* :comment-edit!
@@ -793,7 +917,8 @@
   gh sets labels, people and the milestone after it creates the pull request. When
   that fails, the error data has the pull request as `:created`. Use `pr-edit!` then. After `:timeout` or `:unavailable` without
   `:created` the pull request can exist."
-  {:malli/schema [:=> [:cat schema/PrCreateOptions] schema/PrRef]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/PrCreateOptions] schema/PrRef]}
   [{:keys [body] :or {body ""} :as opts}]
   (error/check-options! :pr-create! schema/PrCreateOptions opts)
   (let [result (try (gh-in :pr-create! opts (args/pr-create opts) body)
@@ -812,7 +937,8 @@
     `\"org/team\"`. Adding a person who reviewed before requests a new review.
 
   Returns `:number` and `:url`. After an error some of the changes can be made."
-  {:malli/schema [:=> [:cat schema/PrEditOptions] schema/PrRef]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/PrEditOptions] schema/PrRef]}
   [{:keys [body] :as opts}]
   (error/check-options! :pr-edit! schema/PrEditOptions opts)
   (check-rule! :pr-edit! (args/pr-edit-problem opts))
@@ -827,7 +953,8 @@
 
   Returns `{:changed? true}`, or false when it was in that state. Throws
   `:conflict` when the pull request is closed."
-  {:malli/schema [:=> [:cat schema/PrReadyOptions] schema/Changed]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/PrReadyOptions] schema/Changed]}
   [opts]
   (error/check-options! :pr-ready! schema/PrReadyOptions opts)
   (change-state! :pr-ready! opts (args/pr-ready opts)))
@@ -839,7 +966,8 @@
 
   Returns `{:changed? true}`, or false when it was closed before. Throws
   `:conflict` when it is merged."
-  {:malli/schema [:=> [:cat schema/PrStateOptions] schema/Changed]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/PrStateOptions] schema/Changed]}
   [opts]
   (error/check-options! :pr-close! schema/PrStateOptions opts)
   (change-state! :pr-close! opts (args/pr-state "close" opts)))
@@ -851,7 +979,8 @@
 
   Returns `{:changed? true}`, or false when it was open before. Throws
   `:conflict` when it is merged."
-  {:malli/schema [:=> [:cat schema/PrStateOptions] schema/Changed]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/PrStateOptions] schema/Changed]}
   [opts]
   (error/check-options! :pr-reopen! schema/PrStateOptions opts)
   (change-state! :pr-reopen! opts (args/pr-state "reopen" opts)))
@@ -868,7 +997,8 @@
   Returns `:id`, `:database-id`, `:state`, `:url` and `:commit-oid`. Throws
   `:invalid-request` when GitHub refuses the review, for example an approval of
   your own pull request."
-  {:malli/schema [:=> [:cat schema/PrReviewOptions] schema/ReviewRef]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/PrReviewOptions] schema/ReviewRef]}
   [opts]
   (error/check-options! :pr-review! schema/PrReviewOptions opts)
   (check-rule! :pr-review! (args/pr-review-problem opts))
@@ -892,7 +1022,8 @@
   conflicts, missing requirements, or another head than `:head-oid`. Does not
   use a merge queue, auto-merge or administrator rights. After `:timeout` or
   `:unavailable` it can be merged."
-  {:malli/schema [:=> [:cat schema/PrMergeOptions] schema/Merged]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/PrMergeOptions] schema/Merged]}
   [opts]
   (error/check-options! :pr-merge! schema/PrMergeOptions opts)
   (check-rule! :pr-merge! (args/pr-merge-problem opts))
@@ -913,7 +1044,8 @@
   - `:description`
 
   Returns the label as in `label-list`. Throws `:conflict` when it exists."
-  {:malli/schema [:=> [:cat schema/LabelCreateOptions] schema/Label]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/LabelCreateOptions] schema/Label]}
   [opts]
   (error/check-options! :label-create! schema/LabelCreateOptions opts)
   (rest-change! :label-create! opts (args/label-create opts)
@@ -927,7 +1059,8 @@
 
   Issues and pull requests keep a label that gets a new name. Returns the label as
   in `label-list`. Throws `:conflict` when `:new-name` exists."
-  {:malli/schema [:=> [:cat schema/LabelEditOptions] schema/Label]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/LabelEditOptions] schema/Label]}
   [opts]
   (error/check-options! :label-edit! schema/LabelEditOptions opts)
   (check-rule! :label-edit! (args/change-problem [:new-name :color :description] opts))
@@ -943,7 +1076,8 @@
 
   Returns the milestone as in `milestone-list`. Throws `:conflict` when the title
   exists."
-  {:malli/schema [:=> [:cat schema/MilestoneCreateOptions] schema/MilestoneDetail]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/MilestoneCreateOptions] schema/MilestoneDetail]}
   [opts]
   (error/check-options! :milestone-create! schema/MilestoneCreateOptions opts)
   (rest-change! :milestone-create! opts (args/milestone-create opts)
@@ -957,7 +1091,8 @@
     is a time, or nil to remove it. At least one is required.
 
   Returns the milestone as in `milestone-list`."
-  {:malli/schema [:=> [:cat schema/MilestoneEditOptions] schema/MilestoneDetail]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/MilestoneEditOptions] schema/MilestoneDetail]}
   [opts]
   (error/check-options! :milestone-edit! schema/MilestoneEditOptions opts)
   (check-rule! :milestone-edit!
@@ -988,7 +1123,8 @@
   Returns `:tag-name` and `:url`. Throws `:conflict` when the tag has a release.
   After `:timeout` or `:unavailable` the release can exist. Files cannot be
   attached."
-  {:malli/schema [:=> [:cat schema/ReleaseCreateOptions] schema/ReleaseRef]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/ReleaseCreateOptions] schema/ReleaseRef]}
   [{:keys [body] :or {body ""} :as opts}]
   (error/check-options! :release-create! schema/ReleaseCreateOptions opts)
   (release-change! :release-create! opts (args/release-create opts) body))
@@ -1002,7 +1138,8 @@
     tag.
 
   Returns `:tag-name` and `:url`."
-  {:malli/schema [:=> [:cat schema/ReleaseEditOptions] schema/ReleaseRef]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/ReleaseEditOptions] schema/ReleaseRef]}
   [{:keys [body] :as opts}]
   (error/check-options! :release-edit! schema/ReleaseEditOptions opts)
   (check-rule! :release-edit!
@@ -1020,7 +1157,8 @@
   Returns `:run-id` and `:url`, or nil when GitHub does not name the run. Use
   `run-view` with the id to follow it. After `:timeout` or `:unavailable` the run
   can exist."
-  {:malli/schema [:=> [:cat schema/WorkflowRunOptions] [:maybe schema/RunRef]]}
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/WorkflowRunOptions] [:maybe schema/RunRef]]}
   [{:keys [inputs] :or {inputs {}} :as opts}]
   (error/check-options! :workflow-run! schema/WorkflowRunOptions opts)
   (let [result (gh-in :workflow-run! opts (args/workflow-run opts)

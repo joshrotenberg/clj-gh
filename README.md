@@ -92,7 +92,14 @@ Changes end in `!` and always need `:repo`:
 ;; => [{:name "build" :workflow "CI" :bucket :pass :state :success ...} ...]
 ```
 
-Failed checks are part of the result, not an error. `issue-comments` also reads
+Failed checks are part of the result, not an error. An empty vector means that
+there are no checks, not that they passed. With `:head-oid`, `pr-checks` reads the
+head before and after the checks and throws `:conflict` when it is another commit:
+
+```clojure
+(gh/pr-checks {:repo "me/app" :number 13 :required? true
+               :head-oid "9fceb02d0ae598e95dc970b74767f19372d61af8"})
+``` `issue-comments` also reads
 the conversation of a pull request, and `issue-comment!` adds to it.
 
 ```clojure
@@ -229,7 +236,13 @@ join them:
 
 `graphql-pages` reads every page of a connection and returns a vector. The query
 must declare `$endCursor: String`, use it as `after`, and select
-`pageInfo {hasNextPage endCursor}`.
+`pageInfo {hasNextPage endCursor}` in that connection. gh follows the first
+`pageInfo` of the response, so no other `pageInfo` can come before it.
+
+gh stops without an error when a page has `hasNextPage` true and no `endCursor`.
+`graphql-pages` checks that the last page has `hasNextPage` false, and throws
+`:incomplete` when it does not. A page with errors throws too. In both cases
+`:pages` of the error data holds the responses that were read.
 
 ### Any gh command
 
@@ -265,6 +278,7 @@ for an exception from elsewhere.
 | `:invalid-request` | GitHub rejected the values |
 | `:conflict` | The state of the resource does not allow it |
 | `:rate-limited`, `:unavailable` | Transient: a limit, the network or a server error |
+| `:incomplete` | `graphql-pages` stopped before the last page |
 | `:unsupported-setting` | A setting of gh, `prefer_editor_prompt`, stops `issue-create!` and `pr-create!` |
 | `:command-failed` | Any other gh failure |
 
@@ -284,23 +298,32 @@ GitHub answers 404 for a private resource that the account cannot see, so
 
 ### Credentials
 
-gh does the authentication. Tokens are removed from errors and from the output
-of `gh auth` commands, and `exec` refuses `gh auth token`. The output of other
-commands is returned unchanged.
+gh does the authentication. Tokens, and the values of request headers other
+than `Accept`, `Content-Type` and `X-GitHub-Api-Version`, are removed from errors,
+from the output of `gh auth` commands, and from the arguments and stderr of
+`exec`. `exec` refuses `gh auth token` and `gh config get` of a token. The output
+of other commands is returned unchanged.
 
 ### Contracts
 
 `clj-gh.schema` holds Malli schemas as plain data. Public functions refer to
 them in `:malli/schema` metadata. The library does not depend on Malli.
+`:clj-gh/effect` metadata says what a function does: `:read`, `:write`,
+`:unknown` for `exec`, which runs any gh command, or `:none`.
 This is enough to list the operations with their options, without a registry:
 
 ```clojure
 (for [[sym v] (ns-publics 'clj-gh.core)]
   {:name sym
-   :changes-something? (clojure.string/ends-with? (name sym) "!")
+   :effect (:clj-gh/effect (meta v))
    :doc (:doc (meta v))
    :contract (:malli/schema (meta v))})
 ```
+
+Decide from `:effect`, not from the name. `api!` and `graphql!` can make any
+change that the account may make. The common options `:program`, `:env` and
+`:cwd` choose what runs on your machine, so a program that takes options from
+someone else should not pass these on.
 
 ## Known limits
 

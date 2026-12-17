@@ -52,6 +52,17 @@
       (is (= 1 (count arglists)))
       (is (= :=> (m/type (m/schema schema)))))))
 
+(deftest effects
+  ;; A caller that admits operations by their effect must never see a command
+  ;; that can change something as a read.
+  (doseq [[sym v] (ns-publics 'clj-gh.core)
+          :let [effect (:clj-gh/effect (meta v))]]
+    (testing sym
+      (is (#{:none :read :write :unknown} effect))
+      (is (= (str/ends-with? (name sym) "!") (= :write effect)))))
+  (is (= :unknown (:clj-gh/effect (meta #'core/exec))))
+  (is (= :none (:clj-gh/effect (meta #'core/error-data)))))
+
 (deftest docstrings-and-schemas-agree
   (doseq [[sym v] functions
           :let [doc (:doc (meta v))

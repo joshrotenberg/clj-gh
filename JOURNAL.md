@@ -22,6 +22,78 @@ Plan for 0.1.0. There are no new features in it.
 - CI passes on Linux and macOS.
 - There is no license file.
 
+## Interval 27: effect metadata (2026-12-17)
+
+- Library: clj-gh
+- Objective: a caller can tell reads from writes without trusting names.
+  Finding P0-2 of the review of 2026-12-17.
+- Acceptance: every public var has `:clj-gh/effect`. Only names with `!` are
+  `:write`. `exec` is `:unknown` and never `:read`.
+- Implemented: the metadata, a test over all public vars, and notes in the README
+  and `docs/DESIGN.md` on broad operations and options that reach the machine.
+- Verification: 100 tests with 2770 assertions on Babashka. clj-kondo and cljfmt are clean.
+- Open problems: clj-git should get the same metadata, because the conventions
+  match. Its own thread owns that change.
+- Commit: pull request.
+- Next: the plan for wider gh coverage.
+
+## Interval 26: credentials in headers and arguments (2026-12-17)
+
+- Library: clj-gh
+- Objective: a credential that a caller passes in a request header does not come
+  back in error data or `exec` results. Finding P0-3 of the review of 2026-12-17.
+- Acceptance: canaries in a custom header, an authorization header, the
+  environment, an error message and a response body are absent from error data.
+  `exec` returns them in neither `:args` nor `:err`. `gh config get oauth_token`
+  does not run.
+- Implemented: `redact/header-secrets`, `redact/redact-args`, the refusal of
+  `config get` of a token, and redaction of `exec` arguments and stderr.
+- Verification: 99 tests with 2672 assertions on Babashka. clj-kondo and cljfmt are clean.
+- Open problems: a gh alias that prints a token is still not detected. A
+  credential in an argument other than a header is only removed when it has the
+  format of a GitHub token.
+- Commit: pull request.
+- Next: P0-2, effect metadata.
+
+## Interval 25: checks of a known commit (2026-12-17)
+
+- Library: clj-gh
+- Objective: `pr-checks` tells failed checks from a failure of gh, and can prove
+  which commit the checks belong to. Finding P0-4 of the review of 2026-12-17.
+- Acceptance: a failure status is a result only when stderr is empty and the
+  checks have a state that gh reports with that status (1 for failed or cancelled,
+  8 for pending). `[]`, JSON with an error on stderr, or a mismatch is an error.
+  With `:head-oid`, a head that differs before or after is `:conflict`.
+- Implemented: `checks-result?`, `:head-oid` for `pr-checks`.
+- Verification: 97 tests with 2651 assertions on Babashka. With the real gh 2.89,
+  `releases` in the real tests fails about one run in three. It did so before
+  this change too.
+- Open problems: newer gh exits with 0 with `--json` whatever the checks are, so
+  the failure statuses only matter for older versions.
+- Commit: pull request.
+- Next: P0-3, credentials in arguments and errors.
+
+## Interval 24: complete GraphQL pagination (2026-12-17)
+
+- Library: clj-gh
+- Objective: `graphql-pages` never returns an incomplete list as complete.
+  Finding P0-1 of the review of 2026-12-17.
+- Acceptance: a query that gh cannot page through, because of a missing cursor
+  argument, a `String!` cursor, a field only in a comment or string, or another
+  `pageInfo` before the one of the connection, is `:invalid-options`. A last page
+  with `hasNextPage` true or without `pageInfo` is `:incomplete`. A page with
+  errors is an error. Both keep the pages that were read.
+- Implemented: a stricter `args/paginated?`, `parse/page-infos`, which reads the
+  response tokens in the order gh does, the error kind `:incomplete` and `:pages`
+  in the error data.
+- Verification: 95 tests with 2616 assertions on Babashka, and 10 tests with 276
+  assertions with the real gh 2.89. The cloud session cannot reach Clojars, so
+  the JVM tests and cljfmt through `bb ci` ran only in CI. clj-kondo and the
+  cljfmt binary are clean.
+- Open problems: none known.
+- Commit: pull request.
+- Next: P0-4, failed checks against errors in `pr-checks`.
+
 ## Interval 23: known limits and the plan for 0.1.0 (2026-12-17)
 
 - Library: both

@@ -122,7 +122,8 @@
      [#'gh/api-pages {:path "x"} {:json [[1] {"a" 2}]}]
      [#'gh/graphql {:query "{a}"} {:http {"data" {"a" 1}}}]
      [#'gh/graphql! {:query "mutation {a}"} {:http {"data" {"a" 1}}}]
-     [#'gh/graphql-pages {:query paged} {:json [{"data" {"a" 1}}]}]
+     [#'gh/graphql-pages {:query paged}
+      {:json [{"data" {"x" {"pageInfo" {"hasNextPage" false "endCursor" "c"}}}}]}]
      [#'gh/auth-status {}
       {:json {"hosts" {"github.com" [{"state" "success" "active" true "host" "github.com"
                                       "login" "octocat" "tokenSource" "keyring" "error" ""

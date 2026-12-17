@@ -161,7 +161,7 @@
                     [(keys resource/check-fields)
                      [:bucket :state :workflow :event]
                      [:bucket :state :url :completed-at]])))
-        (testing "a failure status with checks is a result"
+        (testing "a failure status that reports failed checks is a result"
           (is (= [:fail] (map :bucket (checks {})))))
         (testing "no checks"
           (is (= [] (checks {})))
@@ -171,6 +171,53 @@
         (is (= [false false false true]
                (map #(boolean (some #{"--required"} (:args %)))
                     (take 4 (fake/calls dir)))))))))
+
+(deftest pr-checks-failure-status
+  ;; Older gh exits with 1 for failed and 8 for pending checks, and still prints
+  ;; them. Any other failure is an error, even with JSON on stdout.
+  (let [check {"bucket" "fail" "completedAt" "2026-12-14T21:12:04Z" "description" ""
+               "event" "" "link" "" "name" "CI" "startedAt" "2026-12-14T21:12:03Z"
+               "state" "FAILURE" "workflow" ""}
+        pending (assoc check "bucket" "pending" "state" "IN_PROGRESS")
+        passed (assoc check "bucket" "pass" "state" "SUCCESS")]
+    (with-gh [dir [{:out (json/generate-string [pending]) :exit 8}
+                   {:out (json/generate-string [(assoc check "bucket" "cancel")]) :exit 1}
+                   {:out "[]" :exit 1}
+                   {:out (json/generate-string [passed]) :exit 1}
+                   {:out (json/generate-string [pending]) :exit 1}
+                   {:out (json/generate-string [check]) :exit 8}
+                   {:out (json/generate-string [check]) :exit 2}
+                   {:out (json/generate-string [check]) :exit 1
+                    :err "gh: HTTP 401: Bad credentials\n"}]]
+      (let [opts {:program (fake/program dir) :number 7}]
+        (is (= [:pending] (map :bucket (gh/pr-checks opts))))
+        (is (= [:cancel] (map :bucket (gh/pr-checks opts))))
+        (is (= [:command-failed :command-failed :command-failed :command-failed
+                :command-failed :unauthenticated]
+               (repeatedly 6 #(:kind (failure (fn [] (gh/pr-checks opts)))))))))))
+
+(deftest pr-checks-of-a-known-head
+  (let [oid "9fceb02d0ae598e95dc970b74767f19372d61af8"
+        other "0000000000000000000000000000000000000001"
+        head #(hash-map :out (json/generate-string {"headRefOid" %}))
+        checks {:out (json/generate-string
+                      [{"bucket" "pass" "completedAt" "" "description" "" "event" ""
+                        "link" "" "name" "CI" "startedAt" "" "state" "SUCCESS"
+                        "workflow" ""}])}]
+    (with-gh [dir [(head oid) checks (head oid)
+                   (head other)
+                   (head oid) checks (head other)]]
+      (let [opts {:program (fake/program dir) :repo "a/b" :number 7 :head-oid oid}]
+        (is (= [:pass] (map :bucket (valid schema/Checks (gh/pr-checks opts)))))
+        (is (= [["pr" "view" "7" "--repo=a/b" "--json=headRefOid"]
+                ["pr" "checks" "7" "--repo=a/b"]
+                ["pr" "view" "7" "--repo=a/b" "--json=headRefOid"]]
+               (map #(vec (remove (fn [a] (re-find #"^--json=.*bucket" a)) (:args %)))
+                    (take 3 (fake/calls dir)))))
+        (testing "the head moved before or while the checks were read"
+          (is (= :conflict (:kind (failure #(gh/pr-checks opts)))))
+          (is (= :conflict (:kind (failure #(gh/pr-checks opts)))))
+          (is (= 7 (count (fake/calls dir)))))))))
 
 (deftest invalid-options
   (with-gh [dir []]

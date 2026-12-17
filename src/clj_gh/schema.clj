@@ -429,11 +429,17 @@
 
 (def PrFiles [:vector PrFile])
 
+(def CommitOid
+  "A full commit id."
+  [:re {:error/message "must be a full commit id in lower case"}
+   "^[0-9a-f]{40}(?:[0-9a-f]{24})?\\z"])
+
 (def PrChecksOptions
   (options
    [:repo {:optional true} Repo]
    [:number ItemNumber]
-   [:required? {:optional true} :boolean]))
+   [:required? {:optional true} :boolean]
+   [:head-oid {:optional true} CommitOid]))
 
 (def Check
   [:map
@@ -741,6 +747,7 @@
    :conflict
    :unavailable
    :unsupported-setting
+   :incomplete
    :command-failed])
 
 (def ErrorData
@@ -756,6 +763,8 @@
    [:created {:optional true} IssueRef]
    [:http-status {:optional true} :int]
    [:response {:optional true} Response]
+   ;; The responses that `graphql-pages` read before the error.
+   [:pages {:optional true} [:vector :any]]
    [:cwd {:optional true} :string]
    [:args {:optional true} [:vector :string]]
    [:exit {:optional true} :int]
@@ -803,11 +812,6 @@
    [:repo Repo]
    [:number ItemNumber]
    [:undo? {:optional true} :boolean]))
-
-(def CommitOid
-  "A full commit id."
-  [:re {:error/message "must be a full commit id in lower case"}
-   "^[0-9a-f]{40}(?:[0-9a-f]{24})?\\z"])
 
 (def PrReviewOptions
   "`:body` is required, except for `:approve`."
