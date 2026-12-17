@@ -12,5 +12,8 @@
                       {:git/tag "v0.5.1"
                        :git/sha "dfb30dd6605cb6c0efc275e1df1736f6e90d4d73"}}
          :main-opts ["-m" "cognitect.test-runner"]}
+  ;; With :test. Needs a checkout of clj-git next to this one.
+  :integration {:extra-paths ["integration"]
+                :extra-deps {clj-git/clj-git {:local/root "../clj-git"}}}
   :fmt {:replace-deps {dev.weavejester/cljfmt {:mvn/version "0.16.6"}}
         :main-opts ["-m" "cljfmt.main"]}}}

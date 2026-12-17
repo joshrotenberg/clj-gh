@@ -18,14 +18,21 @@
              :extra-paths ["live" "test"]
              :task (exec (quote cognitect.test-runner.api/test))
              :exec-args {:dirs ["live"]}}
+  integration-test {:doc "Test the example with clj-git, from ../clj-git. Not part of ci."
+                    :depends [prepare-test]
+                    :extra-paths ["integration" "test" "examples"]
+                    :extra-deps {clj-git/clj-git {:local/root "../clj-git"}}
+                    :task (do (exec 'cognitect.test-runner.api/test)
+                              (clojure "-M:test:integration -d integration"))
+                    :exec-args {:dirs ["integration"]}}
   jvm-test {:doc "Run the tests on JVM Clojure."
             :task (clojure "-M:test")}
   lint {:doc "Lint with clj-kondo. Warnings fail."
-        :task (shell "clj-kondo --fail-level warning --lint src test live examples deps.edn bb.edn")}
+        :task (shell "clj-kondo --fail-level warning --lint src test live integration examples deps.edn bb.edn")}
   fmt {:doc "Format the sources."
-       :task (clojure "-M:fmt fix src test live examples deps.edn bb.edn")}
+       :task (clojure "-M:fmt fix src test live integration examples deps.edn bb.edn")}
   fmt-check {:doc "Check formatting."
-             :task (clojure "-M:fmt check src test live examples deps.edn bb.edn")}
+             :task (clojure "-M:fmt check src test live integration examples deps.edn bb.edn")}
   ci {:doc "Run every check that CI runs."
       :task (do (run 'fmt-check)
                 (run 'lint)

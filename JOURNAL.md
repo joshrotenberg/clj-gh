@@ -4,7 +4,7 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. An example with clj-git: a pull request from the commits of a branch.
+1. Review of the whole API and the documentation before a first release.
 
 ## For the owner
 
@@ -12,6 +12,29 @@ Newest interval first. The remaining work list is at the top.
   repository made for that purpose.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 14: both libraries together (2026-12-17)
+
+- Library: both
+- Objective: check that data from clj-git is input for clj-gh without conversion
+  through JSON or text, in a workflow with changes.
+- Acceptance: a plan that is EDN and only reads, and a function that carries it
+  out. Tests use real git with a local remote and the fake gh, on both runtimes.
+  They verify the commit on the remote and the request to GitHub, a second call,
+  a failure of GitHub and a refused push. Neither library gets a dependency on
+  the other.
+- Implemented: `branch_to_pr.clj` and `bb integration-test`.
+- Verification: `bb integration-test` passes on both runtimes, 3 tests with 27
+  assertions. `bb ci` passes in both repositories. No pull request was created on
+  GitHub.
+- Found: `gh pr list --head` also finds branches of forks with the same name, so
+  the first version could return a pull request of another person. `push!` with a
+  short name fails when a tag has the same name. Both are in the docstrings now,
+  and the example handles them.
+- Open problems: `bb integration-test` needs both checkouts, so CI does not run it.
+- Commit: merged to local `main` in both repositories. Not pushed, because there
+  is no remote.
+- Next: review of the whole API and the documentation.
 
 ## Interval 13: workflow example (2026-12-17)
 

@@ -25,6 +25,7 @@ This runs every check. The parts are `bb fmt-check`, `bb lint`, `bb test`
 | `examples` | Programs that use the library, run by `examples_test.clj` |
 | `test/clj_gh/fake.clj` | Stand-in for the gh executable |
 | `test/clj_gh/contract.clj` | Assertions for results and errors |
+| `integration/clj_gh` | Tests of the example that also uses clj-git |
 | `live/clj_gh/live_test.clj` | Opt-in checks against GitHub |
 
 ## Tests
@@ -35,6 +36,11 @@ response text from a real gh and name the version.
 
 `bb live-test` reads from GitHub with your own login. It is not part of
 `bb ci`. Live tests must not create, change or delete anything.
+
+`bb integration-test` runs the example that also uses clj-git, with temporary
+repositories and the fake gh, on both runtimes. It needs a checkout of clj-git
+next to this one, so it is not part of `bb ci`. Neither library depends on the
+other.
 
 JVM Clojure imports `java.lang` into every namespace and Babashka does not
 report the conflict, so run both suites.

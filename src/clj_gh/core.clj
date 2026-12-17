@@ -327,7 +327,8 @@
 
   - `:state` `:open`, `:closed`, `:merged` or `:all` (default: gh's, which is
     open). `:closed` includes merged ones.
-  - `:base`, `:head` branch names
+  - `:base`, `:head` branch names. `:head` also finds branches of forks with the
+    same name. `:cross-repository?` of the result is true for them.
   - `:draft?` only drafts, or with false only others
   - `:repo`, `:labels`, `:assignee`, `:author`, `:search`, `:limit` as in
     `issue-list`

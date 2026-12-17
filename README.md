@@ -285,6 +285,10 @@ that returns data, and also runs from a shell in the directory of clj-gh:
 - [pr_blockers.clj](examples/pr_blockers.clj) reports what each open pull request
   waits for, such as a review or failed checks. It only reads:
   `bb examples/pr_blockers.clj cli/cli 5`
+- [branch_to_pr.clj](examples/branch_to_pr.clj) uses clj-git and clj-gh. It makes
+  a plan for a pull request from the commits of a branch, as data to read and
+  edit, and a second function carries it out. From a shell it only prints the
+  plan: `bb -cp src:../clj-git/src examples/branch_to_pr.clj /work/app me/app`
 
 ## More
 
