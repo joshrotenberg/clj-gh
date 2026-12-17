@@ -34,6 +34,8 @@
    [#"(?m)'.*' not found$|Could not resolve to an? |(?m)^release not found$|^the owner handle .* was not recognized" :not-found]
    [#"(?m)^a pull request for branch .* already exists:|can't be (?:closed|reopened) because it was already merged|is closed\. Only draft pull requests" :conflict]
    [#"No commits between |Head ref must be a branch" :invalid-request]
+   [#"HTTP 422\b[\s\S]*already exists" :conflict]
+   [#"doesn't exist in the repo .*--verify-tag|could not find any workflows named " :not-found]
    [#"not a git repository|no git remotes found|none of the git remotes configured" :no-repository]
    [#"error connecting to|dial tcp|i/o timeout|TLS handshake timeout|connection reset by peer" :unavailable]])
 
@@ -68,12 +70,21 @@
         (re-find #"(?i)^something went wrong" (str message)) :unavailable
         :else :invalid-request))))
 
+(defn- exists-kind
+  "GitHub reports a name that is taken with status 422."
+  [{:keys [status body]}]
+  (when (and (= 422 status) (map? body)
+             (some #(and (map? %) (= "already_exists" (get % "code")))
+                   (let [errors (get body "errors")] (when (sequential? errors) errors))))
+    :conflict))
+
 (defn classify
   "The error kind for a failed gh command. Exit status 4 means that gh has no
   credentials."
   [{:keys [exit err response]}]
   (or (when (= 4 exit) :unauthenticated)
       (graphql-kind response)
+      (exists-kind response)
       (some (fn [[re kind]] (when (re-find re err) kind)) patterns)
       (status-kind (http-status err))
       :command-failed))

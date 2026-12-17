@@ -124,7 +124,15 @@
       gh/pr-close! {:number 1}
       gh/pr-reopen! {:number 1}
       gh/pr-review! {:number 1 :event :approve}
-      gh/pr-merge! {:number 1 :method :squash})))
+      gh/pr-merge! {:number 1 :method :squash}
+      gh/label-edit! {:name "a/b c" :color "ffffff"}
+      gh/milestone-edit! {:number 1 :state :closed}
+      gh/release-create! {:tag "v1" :name "x" :generate-notes? true :draft? true
+                          :prerelease? true :latest? false}
+      gh/release-create! {:tag "v1" :target "main"}
+      gh/release-edit! {:tag "v1" :name "" :body "" :draft? false :prerelease? false
+                        :latest? true}
+      gh/workflow-run! {:workflow "ci.yml" :ref "main" :inputs {"a" "b"}})))
 
 (deftest missing-repository
   (let [data (try (gh/api {:path "repos/cli/no-such-repository-clj-gh"

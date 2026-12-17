@@ -87,6 +87,11 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
 - `pr-create!` needs `:head` and `:base`, because gh would otherwise push the
   current branch or take the base from the git configuration.
 - `pr-merge!` needs `:method`. It does not delete the branch.
+- `release-create!` needs `:target` or a tag that exists. GitHub would otherwise
+  create the tag on the default branch.
+- `workflow-run!` needs `:ref`. gh would otherwise use the default branch.
+- GitHub reports a name that is taken with status 422. The error is `:conflict`.
+- There are no operations that delete something. `api!` can do that.
 - Text such as a body goes to standard input.
 - Nothing is retried. After `:timeout`, `:unavailable` or `:parse-failed`, the
   change can exist. Look at GitHub before another attempt.

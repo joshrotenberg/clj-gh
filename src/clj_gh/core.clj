@@ -847,3 +847,129 @@
   (check-rule! :pr-merge! (args/pr-merge-problem opts))
   (let [response (api* :pr-merge! (merge (common opts) (args/pr-merge opts)))]
     (parsed :pr-merge! {} (resource/merged (:body response)))))
+
+(defn- rest-change!
+  "Send a REST request and convert the resource in the response."
+  [op opts request convert id-key]
+  (let [response (api* op (merge (common opts) request))]
+    (parsed op {} (resource/one convert id-key (:body response)))))
+
+(defn label-create!
+  "Create a label in a repository.
+
+  - `:repo`, `:name` (required)
+  - `:color` six hexadecimal digits without `#` (default: GitHub's)
+  - `:description`
+
+  Returns the label as in `label-list`. Throws `:conflict` when it exists."
+  {:malli/schema [:=> [:cat schema/LabelCreateOptions] schema/Label]}
+  [opts]
+  (error/check-options! :label-create! schema/LabelCreateOptions opts)
+  (rest-change! :label-create! opts (args/label-create opts) resource/rest-label "name"))
+
+(defn label-edit!
+  "Change a label of a repository.
+
+  - `:repo`, `:name` (required)
+  - `:new-name`, `:color`, `:description`. At least one is required.
+
+  Issues and pull requests keep a label that gets a new name. Returns the label as
+  in `label-list`. Throws `:conflict` when `:new-name` exists."
+  {:malli/schema [:=> [:cat schema/LabelEditOptions] schema/Label]}
+  [opts]
+  (error/check-options! :label-edit! schema/LabelEditOptions opts)
+  (check-rule! :label-edit! (args/change-problem [:new-name :color :description] opts))
+  (rest-change! :label-edit! opts (args/label-edit opts) resource/rest-label "name"))
+
+(defn milestone-create!
+  "Create a milestone.
+
+  - `:repo`, `:title` (required)
+  - `:description`
+  - `:due-on` such as `\"2026-12-31T12:00:00Z\"`. GitHub can change the time of day.
+
+  Returns the milestone as in `milestone-list`. Throws `:conflict` when the title
+  exists."
+  {:malli/schema [:=> [:cat schema/MilestoneCreateOptions] schema/MilestoneDetail]}
+  [opts]
+  (error/check-options! :milestone-create! schema/MilestoneCreateOptions opts)
+  (rest-change! :milestone-create! opts (args/milestone-create opts)
+                resource/rest-milestone "number"))
+
+(defn milestone-edit!
+  "Change, close or reopen a milestone.
+
+  - `:repo`, `:number` (required)
+  - `:title`, `:description`, `:state` `:open` or `:closed`, and `:due-on`, which
+    is a time, or nil to remove it. At least one is required.
+
+  Returns the milestone as in `milestone-list`."
+  {:malli/schema [:=> [:cat schema/MilestoneEditOptions] schema/MilestoneDetail]}
+  [opts]
+  (error/check-options! :milestone-edit! schema/MilestoneEditOptions opts)
+  (check-rule! :milestone-edit!
+               (args/change-problem [:title :description :due-on :state] opts))
+  (rest-change! :milestone-edit! opts (args/milestone-edit opts)
+                resource/rest-milestone "number"))
+
+(defn- release-change! [op {:keys [tag] :as opts} args in]
+  (let [result (gh-in op opts args in)]
+    (parsed op result (when-let [url (parse/url-line (:out result))]
+                        {:tag-name tag :url url}))))
+
+(defn release-create!
+  "Create a release, and publish it unless `:draft?` is true.
+
+  - `:repo`, `:tag` (required)
+  - `:target` branch or full commit id for a new tag. Without it the tag must be
+    on GitHub, or else this throws `:not-found`. GitHub ignores it for a tag that
+    exists.
+  - `:name` title of the release
+  - `:body` Markdown (default: empty)
+  - `:generate-notes?` let GitHub add notes from the merged pull requests, and a
+    title when there is no `:name`
+  - `:draft?`, `:prerelease?` (default: false)
+  - `:latest?` (default: GitHub decides from date and version)
+
+  Returns `:tag-name` and `:url`. Throws `:conflict` when the tag has a release.
+  After `:timeout` or `:unavailable` the release can exist. Files cannot be
+  attached."
+  {:malli/schema [:=> [:cat schema/ReleaseCreateOptions] schema/ReleaseRef]}
+  [{:keys [body] :or {body ""} :as opts}]
+  (error/check-options! :release-create! schema/ReleaseCreateOptions opts)
+  (release-change! :release-create! opts (args/release-create opts) body))
+
+(defn release-edit!
+  "Change a release. Only the given options change.
+
+  - `:repo`, `:tag` (required)
+  - `:name`, `:body`, `:draft?`, `:prerelease?`, `:latest?`. At least one is
+    required. `:draft? false` publishes a draft, and GitHub then creates a missing
+    tag.
+
+  Returns `:tag-name` and `:url`."
+  {:malli/schema [:=> [:cat schema/ReleaseEditOptions] schema/ReleaseRef]}
+  [{:keys [body] :as opts}]
+  (error/check-options! :release-edit! schema/ReleaseEditOptions opts)
+  (check-rule! :release-edit!
+               (args/change-problem [:name :body :draft? :prerelease? :latest?] opts))
+  (release-change! :release-edit! opts (args/release-edit opts) body))
+
+(defn workflow-run!
+  "Start a workflow that has a `workflow_dispatch` trigger.
+
+  - `:repo` (required)
+  - `:workflow` file name, name or id, as a string (required)
+  - `:ref` branch or tag that has the version of the workflow to run (required)
+  - `:inputs` map of input names to values, all strings
+
+  Returns `:run-id` and `:url`, or nil when GitHub does not name the run. Use
+  `run-view` with the id to follow it. After `:timeout` or `:unavailable` the run
+  can exist."
+  {:malli/schema [:=> [:cat schema/WorkflowRunOptions] [:maybe schema/RunRef]]}
+  [{:keys [inputs] :or {inputs {}} :as opts}]
+  (error/check-options! :workflow-run! schema/WorkflowRunOptions opts)
+  (let [result (gh-in :workflow-run! opts (args/workflow-run opts)
+                      (encode-body :workflow-run! [:inputs] inputs))]
+    (when-not (= "" (:out result))
+      (parsed :workflow-run! result (parse/run-url (:out result))))))

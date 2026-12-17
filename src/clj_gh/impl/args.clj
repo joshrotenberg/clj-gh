@@ -6,12 +6,14 @@
 (defn- text [v]
   (if (keyword? v) (subs (str v) 1) (str v)))
 
+(defn- encode [v]
+  (URLEncoder/encode ^String (text v) "UTF-8"))
+
 (defn query-string
   "Encode a map of query parameters, in key order."
   [params]
-  (let [encode #(URLEncoder/encode ^String (text %) "UTF-8")]
-    (str/join "&" (for [[k v] (sort-by (comp text key) params)]
-                    (str (encode k) "=" (encode v))))))
+  (str/join "&" (for [[k v] (sort-by (comp text key) params)]
+                  (str (encode k) "=" (encode v)))))
 
 (def ^:private graphql-text
   ;; Block strings, strings and comments. Matching goes from left to right, so a
@@ -185,12 +187,14 @@
 (def ^:private issue-changes
   [:title :body :add-labels :remove-labels :add-assignees :remove-assignees :milestone])
 
-(defn- no-change-problem [changes opts]
+(defn change-problem
+  "A problem when `opts` has none of the options `changes`."
+  [changes opts]
   (when-not (some #(contains? opts %) changes)
     [[] (str "needs at least one of " (str/join " " changes))]))
 
 (defn issue-edit-problem [opts]
-  (no-change-problem issue-changes opts))
+  (change-problem issue-changes opts))
 
 (defn- edit [command {:keys [number title body add-labels remove-labels add-assignees
                              remove-assignees milestone]
@@ -241,7 +245,7 @@
       (cond-> milestone (conj (str "--milestone=" milestone)))))
 
 (defn pr-edit-problem [opts]
-  (no-change-problem (conj issue-changes :base :add-reviewers :remove-reviewers) opts))
+  (change-problem (conj issue-changes :base :add-reviewers :remove-reviewers) opts))
 
 (defn pr-edit [{:keys [base add-reviewers remove-reviewers] :as opts}]
   (-> (edit "pr" opts)
@@ -282,3 +286,71 @@
                  head-oid (assoc :sha head-oid)
                  title (assoc :commit_title title)
                  message (assoc :commit_message message))))
+
+(defn- path-segment [s]
+  (str/replace (encode s) "+" "%20"))
+
+(defn- present
+  "The entries of `opts` in `names`, with GitHub's names as the keys."
+  [names opts]
+  (into {} (for [[k json-name] names :when (contains? opts k)]
+             [json-name (get opts k)])))
+
+(defn label-create
+  "Options for `api!`."
+  [opts]
+  (assoc (repo-api opts "labels")
+         :method :post
+         :body (present {:name "name" :color "color" :description "description"} opts)))
+
+(defn label-edit
+  "Options for `api!`."
+  [{:keys [name] :as opts}]
+  (assoc (repo-api opts (str "labels/" (path-segment name)))
+         :method :patch
+         :body (present {:new-name "new_name" :color "color" :description "description"}
+                        opts)))
+
+(def ^:private milestone-names
+  {:title "title" :description "description" :due-on "due_on" :state "state"})
+
+(defn milestone-create
+  "Options for `api!`."
+  [opts]
+  (assoc (repo-api opts "milestones") :method :post :body (present milestone-names opts)))
+
+(defn milestone-edit
+  "Options for `api!`."
+  [{:keys [number] :as opts}]
+  (assoc (repo-api opts (str "milestones/" number))
+         :method :patch
+         :body (present milestone-names opts)))
+
+(defn- boolean-flags [names opts]
+  (for [[k flag] names :when (contains? opts k)]
+    (str flag "=" (get opts k))))
+
+(def ^:private release-flags
+  [[:draft? "--draft"] [:prerelease? "--prerelease"] [:latest? "--latest"]])
+
+(defn release-create [{:keys [tag target name generate-notes?] :as opts}]
+  (-> ["release" "create" tag]
+      (into (repo-flag opts))
+      (conj (if target (str "--target=" target) "--verify-tag") "--notes-file=-")
+      (cond->
+       name (conj (str "--title=" name))
+       generate-notes? (conj "--generate-notes"))
+      (into (boolean-flags release-flags opts))))
+
+(defn release-edit [{:keys [tag name body] :as opts}]
+  (-> ["release" "edit" tag]
+      (into (repo-flag opts))
+      (cond->
+       name (conj (str "--title=" name))
+       body (conj "--notes-file=-"))
+      (into (boolean-flags release-flags opts))))
+
+(defn workflow-run [{:keys [workflow ref] :as opts}]
+  (-> ["workflow" "run" workflow]
+      (into (repo-flag opts))
+      (conj (str "--ref=" ref) "--json")))

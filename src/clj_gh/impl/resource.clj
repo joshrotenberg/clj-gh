@@ -327,6 +327,12 @@
       (let [items (mapv #(normalize table fields %) objects)]
         (when (every? some? items) items)))))
 
+(defn one
+  "Convert a single resource from the REST API, or nil when it has no `id-key`."
+  [convert id-key body]
+  (when (and (map? body) (get body id-key))
+    (convert body)))
+
 (defn review-ref [{:strs [id node_id state html_url commit_id]}]
   (when (and id node_id state html_url)
     {:id node_id

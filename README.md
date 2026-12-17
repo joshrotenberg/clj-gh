@@ -128,6 +128,19 @@ or throws `:conflict`. With `:head-oid` it refuses a commit that you did not see
 
 Without `:tag`, `release-view` reads the latest release.
 
+```clojure
+(gh/release-create! {:repo "me/app" :tag "v1.0" :target "main" :name "1.0"
+                     :generate-notes? true :draft? true})
+;; => {:tag-name "v1.0" :url "https://github.com/me/app/releases/tag/..."}
+(gh/release-edit! {:repo "me/app" :tag "v1.0" :draft? false})   ; publish it
+
+(gh/workflow-run! {:repo "me/app" :workflow "deploy.yml" :ref "main"
+                   :inputs {"environment" "staging"}})
+;; => {:run-id 99 :url "https://github.com/me/app/actions/runs/99"}
+```
+
+Without `:target`, `release-create!` needs a tag that is on GitHub.
+
 ### Labels, milestones and search
 
 ```clojure

@@ -577,10 +577,14 @@
    [:prereleases? {:optional true} :boolean]
    [:limit {:optional true} Limit]))
 
+(def Selector
+  "A name that gh takes as an argument without a flag."
+  [:re "^[^\\x00-][^\\x00]*\\z"])
+
 (def ReleaseViewOptions
   (options
    [:repo {:optional true} Repo]
-   [:tag {:optional true} [:re "^[^\\x00-][^\\x00]*\\z"]]))
+   [:tag {:optional true} Selector]))
 
 (def ReleaseSummary
   [:map {:closed true}
@@ -817,3 +821,87 @@
    [:message {:optional true} Arg]))
 
 (def Merged [:map [:oid :string]])
+
+;; Mutations of labels, milestones, releases and workflows
+
+(def Color
+  "Six hexadecimal digits without `#`."
+  [:re "^[0-9a-fA-F]{6}\\z"])
+
+(def LabelCreateOptions
+  (options
+   [:repo Repo]
+   [:name Text]
+   [:color {:optional true} Color]
+   [:description {:optional true} Arg]))
+
+(def LabelEditOptions
+  "At least one change is required. `:name` is part of the request path, where `.`
+  and `..` can name another resource."
+  (options
+   [:repo Repo]
+   [:name [:and Text [:re "^(?!\\.{1,2}\\z)"]]]
+   [:new-name {:optional true} Text]
+   [:color {:optional true} Color]
+   [:description {:optional true} Arg]))
+
+(def TimeInput
+  "An ISO 8601 time in UTC, such as \"2026-12-31T12:00:00Z\"."
+  [:re "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z\\z"])
+
+(def MilestoneCreateOptions
+  (options
+   [:repo Repo]
+   [:title Text]
+   [:description {:optional true} Arg]
+   [:due-on {:optional true} TimeInput]))
+
+(def MilestoneEditOptions
+  "At least one change is required. `:due-on` nil removes the date."
+  (options
+   [:repo Repo]
+   [:number ItemNumber]
+   [:title {:optional true} Text]
+   [:description {:optional true} Arg]
+   [:due-on {:optional true} [:maybe TimeInput]]
+   [:state {:optional true} [:enum :open :closed]]))
+
+(def ReleaseCreateOptions
+  (options
+   [:repo Repo]
+   [:tag Selector]
+   [:target {:optional true} Branch]
+   [:name {:optional true} Text]
+   [:body {:optional true} Arg]
+   [:generate-notes? {:optional true} :boolean]
+   [:draft? {:optional true} :boolean]
+   [:prerelease? {:optional true} :boolean]
+   [:latest? {:optional true} :boolean]))
+
+(def ReleaseEditOptions
+  "At least one change is required."
+  (options
+   [:repo Repo]
+   [:tag Selector]
+   [:name {:optional true} Arg]
+   [:body {:optional true} Arg]
+   [:draft? {:optional true} :boolean]
+   [:prerelease? {:optional true} :boolean]
+   [:latest? {:optional true} :boolean]))
+
+(def ReleaseRef
+  [:map
+   [:tag-name :string]
+   [:url :string]])
+
+(def WorkflowRunOptions
+  (options
+   [:repo Repo]
+   [:workflow Selector]
+   [:ref Branch]
+   [:inputs {:optional true} [:map-of :string :string]]))
+
+(def RunRef
+  [:map
+   [:run-id :int]
+   [:url :string]])

@@ -4,8 +4,7 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Mutations: labels of a repository, milestones, releases, workflow dispatch.
-2. Contract review: generative tests for parsers and output contracts,
+1. Contract review: generative tests for parsers and output contracts,
    capability metadata, workflow examples.
 
 ## For the owner
@@ -14,6 +13,26 @@ Newest interval first. The remaining work list is at the top.
   repository made for that purpose.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 10: labels, milestones, releases, workflows (2026-12-17)
+
+- Library: clj-gh
+- Objective: the last group of mutations in the brief.
+- Acceptance: gh and GitHub do not choose a branch, a tag position or a
+  repository without a request. A name that is taken has its own error kind. A
+  label name cannot change the request path.
+- Implemented: `label-create!`, `label-edit!`, `milestone-create!`,
+  `milestone-edit!`, `release-create!`, `release-edit!`, `workflow-run!`.
+- Verification: `bb ci` passes on both runtimes. 76 tests with 1164 assertions
+  against the fake gh. `bb live-test` passes (9 tests) and checks that the real
+  gh accepts the flags, with an invalid token and a proxy that refuses
+  connections.
+- Open problems: no mutation has run against GitHub. The REST responses in the
+  tests are written by hand. Files cannot be attached to a release.
+- Decisions: see the Mutations section of `docs/DESIGN.md`. Workflow inputs are
+  strings, because gh accepts only strings.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: work trees and pull in clj-git. Then the contract review for both.
 
 ## Interval 9: pull request mutations (2026-12-17)
 

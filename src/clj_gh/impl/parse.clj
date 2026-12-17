@@ -10,6 +10,17 @@
   (when-let [[url number] (re-find #"https?://\S+/(?:issues|pull)/(\d+)(?=\s*\z)" out)]
     {:number (parse-long number) :url url}))
 
+(defn url-line
+  "The URL that is all of the output."
+  [out]
+  (second (re-matches #"(https?://\S+)\s*" out)))
+
+(defn run-url
+  "The workflow run that gh names with its URL on stdout."
+  [out]
+  (when-let [[url id] (re-matches #"(?:https?://\S+/actions/runs/(\d+))" (or (url-line out) ""))]
+    {:run-id (parse-long id) :url url}))
+
 (defn comment-url
   "The comment that a URL names. GitHub has no other field for its number in the
   output of gh."
