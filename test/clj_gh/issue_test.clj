@@ -102,10 +102,10 @@
                           {"id" "IC_2" "author" {"login" ""} "authorAssociation" "NONE"
                            "body" "" "createdAt" "2026-05-12T15:47:55Z"
                            "url" "https://github.com/a/b/issues/42#issuecomment-2"}]})}]]
-    (is (= [{:id "IC_1" :url "https://github.com/a/b/issues/42#issuecomment-1"
+    (is (= [{:id "IC_1" :database-id 1 :url "https://github.com/a/b/issues/42#issuecomment-1"
              :author {:login "octocat"} :author-association :first-time-contributor
              :body "Hi" :created-at "2026-05-11T15:47:55Z"}
-            {:id "IC_2" :url "https://github.com/a/b/issues/42#issuecomment-2"
+            {:id "IC_2" :database-id 2 :url "https://github.com/a/b/issues/42#issuecomment-2"
              :author nil :author-association :none
              :body "" :created-at "2026-05-12T15:47:55Z"}]
            (valid schema/Comments

@@ -188,8 +188,10 @@
    [:due-on [:maybe Time]]])
 
 (def Comment
+  "`:database-id` is the id for `comment-edit!`."
   [:map
    [:id :string]
+   [:database-id [:maybe :int]]
    [:url :string]
    [:author [:maybe User]]
    [:author-association [:maybe :keyword]]
@@ -249,6 +251,72 @@
    [:number ItemNumber]))
 
 (def Comments [:vector Comment])
+
+;; Issue mutations. `:repo` is required: in a clone of a fork, gh can choose the
+;; repository that it was forked from.
+
+(def Text
+  "Text with at least one character that is not white space."
+  [:re "^[^\\x00]*[^\\x00\\s][^\\x00]*\\z"])
+
+(def Names [:vector {:min 1} Text])
+
+(def IssueCreateOptions
+  (options
+   [:repo Repo]
+   [:title Text]
+   [:body {:optional true} Arg]
+   [:labels {:optional true} Names]
+   [:assignees {:optional true} Names]
+   [:milestone {:optional true} Text]))
+
+(def IssueEditOptions
+  "At least one change is required. `:milestone` nil removes the milestone."
+  (options
+   [:repo Repo]
+   [:number ItemNumber]
+   [:title {:optional true} Text]
+   [:body {:optional true} Arg]
+   [:add-labels {:optional true} Names]
+   [:remove-labels {:optional true} Names]
+   [:add-assignees {:optional true} Names]
+   [:remove-assignees {:optional true} Names]
+   [:milestone {:optional true} [:maybe Text]]))
+
+(def IssueRef
+  [:map
+   [:number ItemNumber]
+   [:url :string]])
+
+(def IssueCloseOptions
+  (options
+   [:repo Repo]
+   [:number ItemNumber]
+   [:reason {:optional true} [:enum :completed :not-planned :duplicate]]))
+
+(def IssueReopenOptions
+  (options
+   [:repo Repo]
+   [:number ItemNumber]))
+
+(def Changed [:map [:changed? :boolean]])
+
+(def IssueCommentOptions
+  (options
+   [:repo Repo]
+   [:number ItemNumber]
+   [:body Text]))
+
+(def CommentEditOptions
+  (options
+   [:repo Repo]
+   [:comment-id [:int {:min 1}]]
+   [:body Text]))
+
+(def CommentRef
+  [:map
+   [:database-id :int]
+   [:url :string]])
 
 ;; Pull requests
 

@@ -75,6 +75,18 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
 - A table in `impl/resource.clj` defines the fields of each resource. A test
   compares it with the schema.
 
+## Mutations
+
+- `:repo` is required. In a clone of a fork, gh can choose the repository that it
+  was forked from.
+- The operations use gh's own commands, so that an unknown label is an error. The
+  REST API would create it.
+- Text such as a body goes to standard input.
+- Nothing is retried. After `:timeout`, `:unavailable` or `:parse-failed`, the
+  change can exist. Look at GitHub before another attempt.
+- GitHub numbers issues and pull requests together, and gh accepts both. An issue
+  operation with the number of a pull request changes the pull request.
+
 ## REST
 
 - `api` can only send GET. `api!` sends the other methods, and the method is

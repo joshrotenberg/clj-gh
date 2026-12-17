@@ -4,15 +4,39 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Mutations: issues, comments, labels, assignments, pull requests, reviews,
-   merges, milestones, releases, workflow dispatch.
+1. Mutations: pull requests, reviews, merges, labels of a repository,
+   milestones, releases, workflow dispatch.
 2. Contract review: generative tests for parsers and output contracts,
    capability metadata, workflow examples.
 
 ## For the owner
 
+- Mutations were never run against GitHub. Before a release, try them in a
+  repository made for that purpose.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 8: issue mutations (2026-12-17)
+
+- Library: clj-gh
+- Objective: create, edit, close and reopen issues, and write comments.
+- Acceptance: the repository is explicit. Text cannot become a flag or a list of
+  labels. An ambiguous failure is reported and not retried. Closing a closed
+  issue is visible in the result. No test changes anything on GitHub.
+- Implemented: `issue-create!`, `issue-edit!`, `issue-close!`, `issue-reopen!`,
+  `issue-comment!`, `comment-edit!`, and `:database-id` for comments.
+- Verification: `bb ci` passes on both runtimes. 65 tests with 834 assertions
+  against the fake gh, with output texts from the source of gh 2.107.0.
+  `bb live-test` passes (9 tests). It also checks that the real gh accepts the
+  flags, with an invalid token and a proxy that refuses connections.
+- Open problems: no mutation has run against GitHub, so the results are not
+  verified there. `issue-edit!` can be partly applied. The result of closing
+  depends on gh's text.
+- Decisions: see the Mutations section of `docs/DESIGN.md`. Closing has no option
+  for a comment, because gh posts it first and the close can then fail.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: cherry-pick, stash and work trees in clj-git. Then pull request mutations
+  here.
 
 ## Interval 7: labels, milestones and search (2026-12-17)
 

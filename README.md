@@ -47,12 +47,28 @@ Add the library from a local checkout, in `deps.edn` or `bb.edn`:
 (gh/issue-view {:repo "cli/cli" :number 9789})
 
 (gh/issue-comments {:repo "cli/cli" :number 326})
-;; => [{:id "IC_..." :url "..." :author {:login "octocat"}
+;; => [{:id "IC_..." :database-id 585 :url "..." :author {:login "octocat"}
 ;;      :author-association :none :body "..." :created-at "2020-02-12T..."} ...]
 ```
 
 Without `:repo`, gh uses the repository in `:cwd`. `:fields` selects what to
 return. For GitHub's own data, use `api` or `graphql`.
+
+Changes end in `!` and always need `:repo`:
+
+```clojure
+(gh/issue-create! {:repo "me/app" :title "Crash on start" :body "Steps..."
+                   :labels ["bug"] :assignees ["@me"]})
+;; => {:number 12 :url "https://github.com/me/app/issues/12"}
+
+(gh/issue-edit! {:repo "me/app" :number 12 :add-labels ["confirmed"] :milestone "v1"})
+(gh/issue-comment! {:repo "me/app" :number 12 :body "Fixed in v1."})
+;; => {:database-id 345 :url "https://github.com/me/app/issues/12#issuecomment-345"}
+
+(gh/comment-edit! {:repo "me/app" :comment-id 345 :body "Fixed in v1.0.1."})
+(gh/issue-close! {:repo "me/app" :number 12 :reason :completed})
+;; => {:changed? true}
+```
 
 ### Pull requests
 

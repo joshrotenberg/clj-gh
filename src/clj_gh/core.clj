@@ -280,8 +280,8 @@
   - `:number` (required)
   - `:repo` as in `issue-list`
 
-  Returns a vector of maps with `:id`, `:url`, `:author`, `:author-association`,
-  `:body` and `:created-at`. `:author` is nil when the account is gone."
+  Returns a vector of maps with `:id`, `:database-id`, `:url`, `:author`,
+  `:author-association`, `:body` and `:created-at`. `:author` is nil when the account is gone."
   {:malli/schema [:=> [:cat schema/IssueCommentsOptions] schema/Comments]}
   [opts]
   (error/check-options! :issue-comments schema/IssueCommentsOptions opts)
@@ -618,3 +618,108 @@
   [opts]
   (error/check-options! :search-repos schema/SearchReposOptions opts)
   (search :search-repos "search/repositories" resource/found-repo opts))
+
+;; Mutations. Nothing is retried.
+
+(defn- gh-in
+  "Run a gh command with `in` on standard input, unless it is nil."
+  [op opts args in]
+  (process/run-ok op (cond-> (assoc (common opts) :args args)
+                       in (assoc :in in))))
+
+(defn issue-create!
+  "Create an issue.
+
+  - `:repo` `\"owner/name\"` or `\"host/owner/name\"` (required)
+  - `:title` (required)
+  - `:body` Markdown (default: empty). Templates of the repository do not apply.
+  - `:labels`, `:assignees` vectors of names. `\"@me\"` is the current user.
+  - `:milestone` title
+
+  Returns `:number` and `:url`. Throws `:not-found` when a label, a person or the
+  milestone does not exist. After `:timeout` or `:unavailable` the issue can
+  exist. Look for it before another attempt."
+  {:malli/schema [:=> [:cat schema/IssueCreateOptions] schema/IssueRef]}
+  [{:keys [body] :or {body ""} :as opts}]
+  (error/check-options! :issue-create! schema/IssueCreateOptions opts)
+  (let [result (gh-in :issue-create! opts (args/issue-create opts) body)]
+    (parsed :issue-create! result (parse/item-url (:out result)))))
+
+(defn issue-edit!
+  "Change an issue. Only the given options change.
+
+  - `:repo`, `:number` (required)
+  - `:title`, `:body` new text. An empty body is allowed.
+  - `:add-labels`, `:remove-labels`, `:add-assignees`, `:remove-assignees`
+    vectors of names. `\"@me\"` is the current user.
+  - `:milestone` title, or nil to remove it
+
+  At least one change is required. Returns `:number` and `:url`. gh uses several
+  requests, so after an error some of the changes can be made. The number of a
+  pull request changes the pull request."
+  {:malli/schema [:=> [:cat schema/IssueEditOptions] schema/IssueRef]}
+  [{:keys [body] :as opts}]
+  (error/check-options! :issue-edit! schema/IssueEditOptions opts)
+  (when-let [[path message] (args/issue-edit-problem opts)]
+    (error/reject! :issue-edit! path message))
+  (let [result (gh-in :issue-edit! opts (args/issue-edit opts) body)]
+    (parsed :issue-edit! result (parse/item-url (:out result)))))
+
+(defn- change-state! [op opts args]
+  (let [result (gh-in op opts args nil)]
+    (parsed op result (parse/state-change (:err result)))))
+
+(defn issue-close!
+  "Close an issue.
+
+  - `:repo`, `:number` (required)
+  - `:reason` `:completed`, `:not-planned` or `:duplicate` (default: GitHub's)
+
+  Returns `{:changed? true}`, or false when it was closed before. Then the reason
+  does not change either. The number of a pull request closes the pull request."
+  {:malli/schema [:=> [:cat schema/IssueCloseOptions] schema/Changed]}
+  [opts]
+  (error/check-options! :issue-close! schema/IssueCloseOptions opts)
+  (change-state! :issue-close! opts (args/issue-close opts)))
+
+(defn issue-reopen!
+  "Reopen an issue.
+
+  - `:repo`, `:number` (required)
+
+  Returns `{:changed? true}`, or false when it was open before."
+  {:malli/schema [:=> [:cat schema/IssueReopenOptions] schema/Changed]}
+  [opts]
+  (error/check-options! :issue-reopen! schema/IssueReopenOptions opts)
+  (change-state! :issue-reopen! opts (args/issue-reopen opts)))
+
+(defn issue-comment!
+  "Post a comment on an issue or pull request.
+
+  - `:repo`, `:number` (required)
+  - `:body` Markdown (required)
+
+  Returns `:database-id` and `:url`. After `:timeout` or `:unavailable` the
+  comment can exist. Look for it before another attempt."
+  {:malli/schema [:=> [:cat schema/IssueCommentOptions] schema/CommentRef]}
+  [{:keys [body] :as opts}]
+  (error/check-options! :issue-comment! schema/IssueCommentOptions opts)
+  (let [result (gh-in :issue-comment! opts (args/issue-comment opts) body)]
+    (parsed :issue-comment! result (parse/comment-url (:out result)))))
+
+(defn comment-edit!
+  "Replace the text of a comment on an issue or pull request.
+
+  - `:repo` (required)
+  - `:comment-id` the `:database-id` of the comment (required)
+  - `:body` Markdown (required)
+
+  Returns `:database-id` and `:url`."
+  {:malli/schema [:=> [:cat schema/CommentEditOptions] schema/CommentRef]}
+  [{:keys [comment-id body] :as opts}]
+  (error/check-options! :comment-edit! schema/CommentEditOptions opts)
+  (let [response (api* :comment-edit!
+                       (merge (common opts)
+                              (args/repo-api opts (str "issues/comments/" comment-id))
+                              {:method :patch :body {:body body}}))]
+    (parsed :comment-edit! {} (parse/comment-url (get-in response [:body "html_url"])))))

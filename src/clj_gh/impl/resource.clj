@@ -30,6 +30,7 @@
 
 (defn- comment* [{:strs [id url author authorAssociation body createdAt]}]
   {:id id
+   :database-id (:database-id (parse/comment-url url))
    :url url
    :author (user author)
    :author-association (enum authorAssociation)

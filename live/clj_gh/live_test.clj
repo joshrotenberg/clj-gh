@@ -1,9 +1,9 @@
 (ns clj-gh.live-test
   "Opt-in checks against GitHub with the user's gh login. Read only."
-  (:require [clj-gh.contract :refer [valid]]
+  (:require [clj-gh.contract :refer [failure valid]]
             [clj-gh.core :as gh]
             [clj-gh.schema :as schema]
-            [clojure.test :refer [deftest is testing]]
+            [clojure.test :refer [are deftest is testing]]
             [malli.core :as m]))
 
 (deftest auth-status
@@ -96,6 +96,24 @@
               (:items (valid schema/FoundRepos
                              (gh/search-repos {:query "repo:babashka/babashka"
                                                :timeout-ms 60000})))))))
+
+(deftest mutation-flags
+  ;; The token is invalid and the proxy refuses connections, so nothing reaches
+  ;; GitHub. A flag that gh does not know would be another kind of error.
+  (let [opts {:repo "a/b" :timeout-ms 30000
+              :env {"GH_TOKEN" "invalid-token" "NO_PROXY" ""
+                    "HTTPS_PROXY" "http://127.0.0.1:1" "HTTP_PROXY" "http://127.0.0.1:1"}}]
+    (are [f more] (= :unavailable (:kind (failure #(f (merge opts more)))))
+      gh/issue-create! {:title "x" :labels ["x"] :assignees ["x"] :milestone "x"}
+      gh/issue-edit! {:number 1 :title "x" :body "x" :milestone nil
+                      :add-labels ["x"] :remove-labels ["y"]
+                      :add-assignees ["x"] :remove-assignees ["y"]}
+      gh/issue-edit! {:number 1 :milestone "x"}
+      gh/issue-close! {:number 1 :reason :not-planned}
+      gh/issue-close! {:number 1 :reason :duplicate}
+      gh/issue-reopen! {:number 1}
+      gh/issue-comment! {:number 1 :body "x"}
+      gh/comment-edit! {:comment-id 1 :body "x"})))
 
 (deftest missing-repository
   (let [data (try (gh/api {:path "repos/cli/no-such-repository-clj-gh"

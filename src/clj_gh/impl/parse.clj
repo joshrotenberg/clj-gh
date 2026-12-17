@@ -4,6 +4,27 @@
   (:require [cheshire.core :as json]
             [clojure.string :as str]))
 
+(defn item-url
+  "The issue or pull request that gh names with its URL on stdout."
+  [out]
+  (when-let [[url number] (re-find #"https?://\S+/(?:issues|pull)/(\d+)(?=\s*\z)" out)]
+    {:number (parse-long number) :url url}))
+
+(defn comment-url
+  "The comment that a URL names. GitHub has no other field for its number in the
+  output of gh."
+  [s]
+  (when-let [[url id] (re-find #"https?://\S+#issuecomment-(\d+)(?=\s*\z)" (str s))]
+    {:database-id (parse-long id) :url url}))
+
+(defn state-change
+  "Whether `gh issue close` or `reopen` changed the state. gh explains this on
+  stderr."
+  [err]
+  (cond
+    (re-find #"(?m)^\S+ (?:Closed|Reopened) issue " err) {:changed? true}
+    (re-find #"(?m)^\S+ Issue .* is already (?:closed|open)$" err) {:changed? false}))
+
 (defn json
   "Parse one JSON document with string keys. Return `{:value v}`, or nil when
   `s` is not JSON. The wrapper tells a JSON null from a failure."

@@ -168,3 +168,51 @@
 (defn release-view [{:keys [tag] :as opts}]
   (-> (cond-> ["release" "view"] tag (conj tag))
       (into (repo-flag opts))))
+
+;; Mutations. Long text goes to standard input.
+
+(defn- list-flags [flag values]
+  (map #(str flag "=" (list-value %)) values))
+
+(defn issue-create [{:keys [title labels assignees milestone] :as opts}]
+  (-> ["issue" "create"]
+      (into (repo-flag opts))
+      (conj (str "--title=" title) "--body-file=-")
+      (into (list-flags "--label" labels))
+      (into (list-flags "--assignee" assignees))
+      (cond-> milestone (conj (str "--milestone=" milestone)))))
+
+(def ^:private issue-changes
+  [:title :body :add-labels :remove-labels :add-assignees :remove-assignees :milestone])
+
+(defn issue-edit-problem [opts]
+  (when-not (some #(contains? opts %) issue-changes)
+    [[] (str "needs at least one of " (str/join " " issue-changes))]))
+
+(defn issue-edit [{:keys [number title body add-labels remove-labels add-assignees
+                          remove-assignees milestone]
+                   :as opts}]
+  (-> ["issue" "edit" (str number)]
+      (into (repo-flag opts))
+      (cond->
+       title (conj (str "--title=" title))
+       body (conj "--body-file=-")
+       milestone (conj (str "--milestone=" milestone))
+       (and (contains? opts :milestone) (nil? milestone)) (conj "--remove-milestone"))
+      (into (list-flags "--add-label" add-labels))
+      (into (list-flags "--remove-label" remove-labels))
+      (into (list-flags "--add-assignee" add-assignees))
+      (into (list-flags "--remove-assignee" remove-assignees))))
+
+(defn issue-close [{:keys [number reason] :as opts}]
+  (-> ["issue" "close" (str number)]
+      (into (repo-flag opts))
+      (cond-> reason (conj (str "--reason=" (str/replace (name reason) "-" " "))))))
+
+(defn issue-reopen [{:keys [number] :as opts}]
+  (-> ["issue" "reopen" (str number)] (into (repo-flag opts))))
+
+(defn issue-comment [{:keys [number] :as opts}]
+  (-> ["issue" "comment" (str number)]
+      (into (repo-flag opts))
+      (conj "--body-file=-")))
