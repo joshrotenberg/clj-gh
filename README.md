@@ -88,7 +88,26 @@ Changes end in `!` and always need `:repo`:
 ```
 
 Failed checks are part of the result, not an error. `issue-comments` also reads
-the conversation of a pull request.
+the conversation of a pull request, and `issue-comment!` adds to it.
+
+```clojure
+(gh/pr-create! {:repo "me/app" :head "fix-crash" :base "main" :title "Fix the crash"
+                :body "Closes #12." :draft? true :reviewers ["octocat"]})
+;; => {:number 13 :url "https://github.com/me/app/pull/13"}
+
+(gh/pr-edit! {:repo "me/app" :number 13 :add-labels ["bug"]})
+(gh/pr-ready! {:repo "me/app" :number 13})
+;; => {:changed? true}
+
+(gh/pr-review! {:repo "me/app" :number 13 :event :approve :commit-oid "4b825dc..."})
+;; => {:database-id 80 :state :approved :commit-oid "4b825dc..." ...}
+
+(gh/pr-merge! {:repo "me/app" :number 13 :method :squash :head-oid "4b825dc..."})
+;; => {:oid "..."}
+```
+
+`pr-create!` does not push: the branch has to be on GitHub. `pr-merge!` merges now
+or throws `:conflict`. With `:head-oid` it refuses a commit that you did not see.
 
 ### Repositories, workflow runs and releases
 
@@ -211,7 +230,7 @@ for an exception from elsewhere.
 | `:not-found` | No such resource, or the account cannot see it |
 | `:no-repository` | `:cwd` does not identify a GitHub repository |
 | `:invalid-request` | GitHub rejected the values |
-| `:conflict` | The resource is in a conflicting state |
+| `:conflict` | The state of the resource does not allow it |
 | `:rate-limited`, `:unavailable` | Transient: a limit, the network or a server error |
 | `:command-failed` | Any other gh failure |
 

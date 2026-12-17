@@ -185,14 +185,17 @@
 (def ^:private issue-changes
   [:title :body :add-labels :remove-labels :add-assignees :remove-assignees :milestone])
 
-(defn issue-edit-problem [opts]
-  (when-not (some #(contains? opts %) issue-changes)
-    [[] (str "needs at least one of " (str/join " " issue-changes))]))
+(defn- no-change-problem [changes opts]
+  (when-not (some #(contains? opts %) changes)
+    [[] (str "needs at least one of " (str/join " " changes))]))
 
-(defn issue-edit [{:keys [number title body add-labels remove-labels add-assignees
-                          remove-assignees milestone]
-                   :as opts}]
-  (-> ["issue" "edit" (str number)]
+(defn issue-edit-problem [opts]
+  (no-change-problem issue-changes opts))
+
+(defn- edit [command {:keys [number title body add-labels remove-labels add-assignees
+                             remove-assignees milestone]
+                      :as opts}]
+  (-> [command "edit" (str number)]
       (into (repo-flag opts))
       (cond->
        title (conj (str "--title=" title))
@@ -203,6 +206,9 @@
       (into (list-flags "--remove-label" remove-labels))
       (into (list-flags "--add-assignee" add-assignees))
       (into (list-flags "--remove-assignee" remove-assignees))))
+
+(defn issue-edit [opts]
+  (edit "issue" opts))
 
 (defn issue-close [{:keys [number reason] :as opts}]
   (-> ["issue" "close" (str number)]
@@ -216,3 +222,63 @@
   (-> ["issue" "comment" (str number)]
       (into (repo-flag opts))
       (conj "--body-file=-")))
+
+(defn pr-create
+  "gh does not push, because `--head` is always given."
+  [{:keys [head base title draft? maintainer-edit? labels assignees reviewers milestone]
+    :or {maintainer-edit? true}
+    :as opts}]
+  (-> ["pr" "create"]
+      (into (repo-flag opts))
+      (conj (str "--head=" head) (str "--base=" base) (str "--title=" title)
+            "--body-file=-")
+      (cond->
+       draft? (conj "--draft")
+       (not maintainer-edit?) (conj "--no-maintainer-edit"))
+      (into (list-flags "--label" labels))
+      (into (list-flags "--assignee" assignees))
+      (into (list-flags "--reviewer" reviewers))
+      (cond-> milestone (conj (str "--milestone=" milestone)))))
+
+(defn pr-edit-problem [opts]
+  (no-change-problem (conj issue-changes :base :add-reviewers :remove-reviewers) opts))
+
+(defn pr-edit [{:keys [base add-reviewers remove-reviewers] :as opts}]
+  (-> (edit "pr" opts)
+      (cond-> base (conj (str "--base=" base)))
+      (into (list-flags "--add-reviewer" add-reviewers))
+      (into (list-flags "--remove-reviewer" remove-reviewers))))
+
+(defn pr-state [command {:keys [number] :as opts}]
+  (-> ["pr" command (str number)] (into (repo-flag opts))))
+
+(defn pr-ready [{:keys [undo?] :as opts}]
+  (cond-> (pr-state "ready" opts) undo? (conj "--undo")))
+
+(defn pr-review-problem [{:keys [event body]}]
+  (when (and (not= :approve event) (nil? body))
+    [[:body] (str "is required for " event)]))
+
+(defn pr-review
+  "Options for `api!`."
+  [{:keys [number event body commit-oid] :as opts}]
+  (assoc (repo-api opts (str "pulls/" number "/reviews"))
+         :method :post
+         :body (cond-> {:event (str/upper-case (native-enum event))}
+                 body (assoc :body body)
+                 commit-oid (assoc :commit_id commit-oid))))
+
+(defn pr-merge-problem [{:keys [method] :as opts}]
+  (when (= :rebase method)
+    (when-let [option (some #(when (contains? opts %) %) [:title :message])]
+      [[option] "does not apply to :rebase"])))
+
+(defn pr-merge
+  "Options for `api!`."
+  [{:keys [number method head-oid title message] :as opts}]
+  (assoc (repo-api opts (str "pulls/" number "/merge"))
+         :method :put
+         :body (cond-> {:merge_method (name method)}
+                 head-oid (assoc :sha head-oid)
+                 title (assoc :commit_title title)
+                 message (assoc :commit_message message))))

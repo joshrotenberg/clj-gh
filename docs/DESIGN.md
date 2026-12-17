@@ -81,6 +81,12 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
   was forked from.
 - The operations use gh's own commands, so that an unknown label is an error. The
   REST API would create it.
+- Reviews and merges use the REST API. `gh pr merge` can put a pull request in a
+  merge queue without output that says so, and neither command returns the
+  result as data.
+- `pr-create!` needs `:head` and `:base`, because gh would otherwise push the
+  current branch or take the base from the git configuration.
+- `pr-merge!` needs `:method`. It does not delete the branch.
 - Text such as a body goes to standard input.
 - Nothing is retried. After `:timeout`, `:unavailable` or `:parse-failed`, the
   change can exist. Look at GitHub before another attempt.

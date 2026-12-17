@@ -113,7 +113,18 @@
       gh/issue-close! {:number 1 :reason :duplicate}
       gh/issue-reopen! {:number 1}
       gh/issue-comment! {:number 1 :body "x"}
-      gh/comment-edit! {:comment-id 1 :body "x"})))
+      gh/comment-edit! {:comment-id 1 :body "x"}
+      ;; The directory is not a git repository.
+      gh/pr-create! {:cwd "/" :head "me:x" :base "main" :title "x" :draft? true
+                     :maintainer-edit? false :labels ["x"] :assignees ["x"]
+                     :reviewers ["org/team"] :milestone "x"}
+      gh/pr-edit! {:number 1 :title "x" :body "" :base "x" :milestone nil
+                   :add-reviewers ["x"] :remove-reviewers ["y"]}
+      gh/pr-ready! {:number 1 :undo? true}
+      gh/pr-close! {:number 1}
+      gh/pr-reopen! {:number 1}
+      gh/pr-review! {:number 1 :event :approve}
+      gh/pr-merge! {:number 1 :method :squash})))
 
 (deftest missing-repository
   (let [data (try (gh/api {:path "repos/cli/no-such-repository-clj-gh"

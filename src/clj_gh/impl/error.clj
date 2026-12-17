@@ -32,6 +32,8 @@
   ;; errors with status 200, so text is the only signal.
   [[#"(?i)rate limit" :rate-limited]
    [#"(?m)'.*' not found$|Could not resolve to an? |(?m)^release not found$|^the owner handle .* was not recognized" :not-found]
+   [#"(?m)^a pull request for branch .* already exists:|can't be (?:closed|reopened) because it was already merged|is closed\. Only draft pull requests" :conflict]
+   [#"No commits between |Head ref must be a branch" :invalid-request]
    [#"not a git repository|no git remotes found|none of the git remotes configured" :no-repository]
    [#"error connecting to|dial tcp|i/o timeout|TLS handshake timeout|connection reset by peer" :unavailable]])
 
@@ -41,7 +43,8 @@
     (= 401 status) :unauthenticated
     (= 403 status) :forbidden
     (#{404 410} status) :not-found
-    (= 409 status) :conflict
+    ;; GitHub answers 405 when a pull request cannot be merged in its state.
+    (#{405 409} status) :conflict
     (= 429 status) :rate-limited
     (#{400 422} status) :invalid-request
     (<= 500 status 599) :unavailable))

@@ -18,12 +18,12 @@
     {:database-id (parse-long id) :url url}))
 
 (defn state-change
-  "Whether `gh issue close` or `reopen` changed the state. gh explains this on
-  stderr."
+  "Whether a gh command that closes, reopens or marks as ready changed the state.
+  gh explains this on stderr."
   [err]
   (cond
-    (re-find #"(?m)^\S+ (?:Closed|Reopened) issue " err) {:changed? true}
-    (re-find #"(?m)^\S+ Issue .* is already (?:closed|open)$" err) {:changed? false}))
+    (re-find #"(?m)^\S+ (?:(?:Closed|Reopened) (?:issue|pull request) |Pull request \S+#\d+ is (?:converted to|marked as) )" err) {:changed? true}
+    (re-find #"(?m)^\S+ (?:Issue|Pull request) .* is already (?:closed|open|\"in draft\"|\"ready for review\")$" err) {:changed? false}))
 
 (defn json
   "Parse one JSON document with string keys. Return `{:value v}`, or nil when

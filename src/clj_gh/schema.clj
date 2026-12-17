@@ -744,3 +744,76 @@
    [:out {:optional true} :string]
    [:err {:optional true} :string]
    [:timeout-ms {:optional true} :int]])
+
+;; Pull request mutations
+
+(def Branch
+  "A branch, or `owner:branch` for a branch in a fork."
+  [:re "^[^-\\x00\\s][^\\x00\\s]*\\z"])
+
+(def PrCreateOptions
+  (options
+   [:repo Repo]
+   [:head Branch]
+   [:base Branch]
+   [:title Text]
+   [:body {:optional true} Arg]
+   [:draft? {:optional true} :boolean]
+   [:maintainer-edit? {:optional true} :boolean]
+   [:labels {:optional true} Names]
+   [:assignees {:optional true} Names]
+   [:reviewers {:optional true} Names]
+   [:milestone {:optional true} Text]))
+
+(def PrEditOptions
+  "At least one change is required. `:milestone` nil removes the milestone."
+  (into IssueEditOptions
+        [[:base {:optional true} Branch]
+         [:add-reviewers {:optional true} Names]
+         [:remove-reviewers {:optional true} Names]]))
+
+(def PrRef IssueRef)
+
+(def PrStateOptions
+  (options
+   [:repo Repo]
+   [:number ItemNumber]))
+
+(def PrReadyOptions
+  (options
+   [:repo Repo]
+   [:number ItemNumber]
+   [:undo? {:optional true} :boolean]))
+
+(def CommitOid
+  "A full commit id."
+  [:re "^[0-9a-f]{40}(?:[0-9a-f]{24})?\\z"])
+
+(def PrReviewOptions
+  "`:body` is required, except for `:approve`."
+  (options
+   [:repo Repo]
+   [:number ItemNumber]
+   [:event [:enum :approve :request-changes :comment]]
+   [:body {:optional true} Text]
+   [:commit-oid {:optional true} CommitOid]))
+
+(def ReviewRef
+  [:map
+   [:id :string]
+   [:database-id :int]
+   [:state :keyword]
+   [:url :string]
+   [:commit-oid [:maybe :string]]])
+
+(def PrMergeOptions
+  "`:title` and `:message` do not apply to `:rebase`."
+  (options
+   [:repo Repo]
+   [:number ItemNumber]
+   [:method [:enum :merge :squash :rebase]]
+   [:head-oid {:optional true} CommitOid]
+   [:title {:optional true} Text]
+   [:message {:optional true} Arg]))
+
+(def Merged [:map [:oid :string]])

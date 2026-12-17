@@ -627,6 +627,12 @@
   (process/run-ok op (cond-> (assoc (common opts) :args args)
                        in (assoc :in in))))
 
+(defn- check-rule!
+  "Throw for a rule between options that a schema does not express."
+  [op problem]
+  (when-let [[path message] problem]
+    (error/reject! op path message)))
+
 (defn issue-create!
   "Create an issue.
 
@@ -660,8 +666,7 @@
   {:malli/schema [:=> [:cat schema/IssueEditOptions] schema/IssueRef]}
   [{:keys [body] :as opts}]
   (error/check-options! :issue-edit! schema/IssueEditOptions opts)
-  (when-let [[path message] (args/issue-edit-problem opts)]
-    (error/reject! :issue-edit! path message))
+  (check-rule! :issue-edit! (args/issue-edit-problem opts))
   (let [result (gh-in :issue-edit! opts (args/issue-edit opts) body)]
     (parsed :issue-edit! result (parse/item-url (:out result)))))
 
@@ -723,3 +728,122 @@
                               (args/repo-api opts (str "issues/comments/" comment-id))
                               {:method :patch :body {:body body}}))]
     (parsed :comment-edit! {} (parse/comment-url (get-in response [:body "html_url"])))))
+
+(defn pr-create!
+  "Create a pull request for a branch that is on GitHub. Nothing is pushed.
+
+  - `:repo` the repository that receives the pull request (required)
+  - `:head` the branch with the changes, or `\"owner:branch\"` in a fork (required)
+  - `:base` the branch to change (required)
+  - `:title` (required)
+  - `:body` Markdown (default: empty). Templates of the repository do not apply.
+  - `:draft?` (default: false)
+  - `:maintainer-edit?` let maintainers push to a branch in a fork (default: true)
+  - `:labels`, `:assignees`, `:reviewers` vectors of names. A team is
+    `\"org/team\"`.
+  - `:milestone` title
+
+  Returns `:number` and `:url`. Throws `:conflict` when the branches have an open
+  pull request. gh sets labels, people and the milestone after it creates the
+  pull request. When that fails, `:out` in the error data has the URL. After
+  `:timeout` or `:unavailable` the pull request can exist."
+  {:malli/schema [:=> [:cat schema/PrCreateOptions] schema/PrRef]}
+  [{:keys [body] :or {body ""} :as opts}]
+  (error/check-options! :pr-create! schema/PrCreateOptions opts)
+  (let [result (gh-in :pr-create! opts (args/pr-create opts) body)]
+    (parsed :pr-create! result (parse/item-url (:out result)))))
+
+(defn pr-edit!
+  "Change a pull request. Takes the options of `issue-edit!`, and also:
+
+  - `:base` the branch to change
+  - `:add-reviewers`, `:remove-reviewers` vectors of names. A team is
+    `\"org/team\"`. Adding a person who reviewed before requests a new review.
+
+  Returns `:number` and `:url`. After an error some of the changes can be made."
+  {:malli/schema [:=> [:cat schema/PrEditOptions] schema/PrRef]}
+  [{:keys [body] :as opts}]
+  (error/check-options! :pr-edit! schema/PrEditOptions opts)
+  (check-rule! :pr-edit! (args/pr-edit-problem opts))
+  (let [result (gh-in :pr-edit! opts (args/pr-edit opts) body)]
+    (parsed :pr-edit! result (parse/item-url (:out result)))))
+
+(defn pr-ready!
+  "Mark a draft as ready for review.
+
+  - `:repo`, `:number` (required)
+  - `:undo?` make it a draft again (default: false)
+
+  Returns `{:changed? true}`, or false when it was in that state. Throws
+  `:conflict` when the pull request is closed."
+  {:malli/schema [:=> [:cat schema/PrReadyOptions] schema/Changed]}
+  [opts]
+  (error/check-options! :pr-ready! schema/PrReadyOptions opts)
+  (change-state! :pr-ready! opts (args/pr-ready opts)))
+
+(defn pr-close!
+  "Close a pull request without merging it. The branch stays.
+
+  - `:repo`, `:number` (required)
+
+  Returns `{:changed? true}`, or false when it was closed before. Throws
+  `:conflict` when it is merged."
+  {:malli/schema [:=> [:cat schema/PrStateOptions] schema/Changed]}
+  [opts]
+  (error/check-options! :pr-close! schema/PrStateOptions opts)
+  (change-state! :pr-close! opts (args/pr-state "close" opts)))
+
+(defn pr-reopen!
+  "Reopen a pull request.
+
+  - `:repo`, `:number` (required)
+
+  Returns `{:changed? true}`, or false when it was open before. Throws
+  `:conflict` when it is merged."
+  {:malli/schema [:=> [:cat schema/PrStateOptions] schema/Changed]}
+  [opts]
+  (error/check-options! :pr-reopen! schema/PrStateOptions opts)
+  (change-state! :pr-reopen! opts (args/pr-state "reopen" opts)))
+
+(defn pr-review!
+  "Submit a review of a pull request.
+
+  - `:repo`, `:number` (required)
+  - `:event` `:approve`, `:request-changes` or `:comment` (required)
+  - `:body` Markdown (required, except for `:approve`)
+  - `:commit-oid` full id of the commit that was reviewed (default: the newest).
+    Give it, because someone can push after you read the changes.
+
+  Returns `:id`, `:database-id`, `:state`, `:url` and `:commit-oid`. Throws
+  `:invalid-request` when GitHub refuses the review, for example an approval of
+  your own pull request."
+  {:malli/schema [:=> [:cat schema/PrReviewOptions] schema/ReviewRef]}
+  [opts]
+  (error/check-options! :pr-review! schema/PrReviewOptions opts)
+  (check-rule! :pr-review! (args/pr-review-problem opts))
+  (let [response (api* :pr-review! (merge (common opts) (args/pr-review opts)))]
+    (parsed :pr-review! {} (resource/review-ref (:body response)))))
+
+(defn pr-merge!
+  "Merge a pull request now.
+
+  - `:repo`, `:number` (required)
+  - `:method` `:merge`, `:squash` or `:rebase` (required)
+  - `:head-oid` full id of the commit that the branch must have. Give it, because
+    someone can push after you read the changes.
+  - `:title`, `:message` text of the new commit (default: GitHub's). They do not
+    apply to `:rebase`.
+
+  Returns `:oid`, the new commit on the base branch. The branch of the pull
+  request stays, unless the repository deletes merged branches.
+
+  Throws `:conflict` when GitHub cannot merge it, for example because of merge
+  conflicts, missing requirements, or another head than `:head-oid`. Does not
+  use a merge queue, auto-merge or administrator rights. After `:timeout` or
+  `:unavailable` it can be merged."
+  {:malli/schema [:=> [:cat schema/PrMergeOptions] schema/Merged]}
+  [opts]
+  (error/check-options! :pr-merge! schema/PrMergeOptions opts)
+  (check-rule! :pr-merge! (args/pr-merge-problem opts))
+  (let [response (api* :pr-merge! (merge (common opts) (args/pr-merge opts)))]
+    (parsed :pr-merge! {} (resource/merged (:body response)))))

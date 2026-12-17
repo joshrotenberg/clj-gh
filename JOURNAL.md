@@ -4,8 +4,7 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Mutations: pull requests, reviews, merges, labels of a repository,
-   milestones, releases, workflow dispatch.
+1. Mutations: labels of a repository, milestones, releases, workflow dispatch.
 2. Contract review: generative tests for parsers and output contracts,
    capability metadata, workflow examples.
 
@@ -15,6 +14,28 @@ Newest interval first. The remaining work list is at the top.
   repository made for that purpose.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 9: pull request mutations (2026-12-17)
+
+- Library: clj-gh
+- Objective: create, edit, close, reopen, review and merge pull requests.
+- Acceptance: branches, merge method and kind of review are explicit. Nothing is
+  pushed, queued or deleted without a request. A review and a merge can be tied
+  to a commit. A failure is reported once and not retried.
+- Implemented: `pr-create!`, `pr-edit!`, `pr-ready!`, `pr-close!`, `pr-reopen!`,
+  `pr-review!`, `pr-merge!`. HTTP 405 is now `:conflict`.
+- Verification: `bb ci` passes on both runtimes. 71 tests with 1007 assertions
+  against the fake gh. `bb live-test` passes (9 tests) and checks that the real
+  gh accepts the flags, with an invalid token and a proxy that refuses
+  connections.
+- Open problems: no mutation has run against GitHub. The REST responses in the
+  tests are written by hand from memory of GitHub's documentation. There are no
+  operations for line comments, auto-merge or merge queues.
+- Decisions: see the Mutations section of `docs/DESIGN.md`. `:head-oid` is
+  optional, but the docstring recommends it.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: work trees, clone, fetch, pull and push in clj-git. Then labels,
+  milestones, releases and workflow dispatch here.
 
 ## Interval 8: issue mutations (2026-12-17)
 

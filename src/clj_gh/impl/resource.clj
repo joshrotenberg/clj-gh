@@ -326,3 +326,15 @@
     (when (vector? objects)
       (let [items (mapv #(normalize table fields %) objects)]
         (when (every? some? items) items)))))
+
+(defn review-ref [{:strs [id node_id state html_url commit_id]}]
+  (when (and id node_id state html_url)
+    {:id node_id
+     :database-id id
+     :state (enum state)
+     :url html_url
+     :commit-oid commit_id}))
+
+(defn merged [{:strs [merged sha]}]
+  (when (and (true? merged) sha)
+    {:oid sha}))
