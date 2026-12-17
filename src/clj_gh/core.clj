@@ -66,7 +66,8 @@
 
   Returns `{:args :exit :out :err}`. Credentials are removed from `:args`, from
   `:err` and from the output of `gh auth` commands. In other output only the
-  known values are removed: tokens from the environment and request headers.
+  known values of 8 characters or more are removed: tokens from the environment
+  and request headers.
   Commands that print a credential, such as `gh auth token`, are refused with
   `:invalid-options`."
   {:clj-gh/effect :unknown
@@ -85,7 +86,7 @@
         (update :err #(redact/redact secrets %))
         (update :out (if (redact/auth-command? args)
                        #(redact/redact secrets %)
-                       #(redact/redact-known secrets %))))))
+                       #(redact/redact-output secrets %))))))
 
 (defn- encode-body [op path body]
   (try

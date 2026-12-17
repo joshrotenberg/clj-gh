@@ -302,7 +302,7 @@ gh does the authentication. Tokens, and the values of request headers other
 than `Accept`, `Content-Type` and `X-GitHub-Api-Version`, are removed from errors,
 from the output of `gh auth` commands, and from the arguments and stderr of
 `exec`. `exec` refuses `gh auth token` and `gh config get` of a token. The output
-of other commands only loses those token and header values.
+of other commands only loses token and header values of 8 characters or more.
 
 ### Contracts
 

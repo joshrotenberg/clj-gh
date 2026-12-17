@@ -31,6 +31,13 @@
   [secrets s]
   (reduce remove-secret s secrets))
 
+(defn redact-output
+  "Remove the known `secrets` of 8 characters or more from the output of a
+  command. Shorter values can be harmless, such as `X-Format: json`, and removing
+  them would damage data."
+  [secrets s]
+  (redact-known (filter #(<= 8 (count %)) secrets) s))
+
 (defn redact
   "Remove known `secrets`, GitHub tokens, authorization headers and URL
   credentials from `s`."

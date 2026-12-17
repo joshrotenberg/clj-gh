@@ -42,13 +42,15 @@ conventions in both projects.
 - Every request header can hold a credential, except `Accept`, `Content-Type`
   and `X-GitHub-Api-Version`. Their values are replaced in arguments that the
   library returns, whatever their length. Values of 4 characters or more are
-  also removed from any other text of the same call. Values shorter than 8
-  characters only where they are a whole word.
+  also removed from error data and stderr of the same call. Values shorter
+  than 8 characters only where they are a whole word, so one glued to other
+  letters or digits, as after `%20`, stays.
 - The same applies to the output of `gh auth` commands, and to the arguments
   and stderr of `exec`. Commands that exist to print a credential are refused:
   `gh auth token`, `gh auth git-credential` and `gh config get` of a token.
-- In the output of other commands only the known values are removed: tokens
-  from the environment and request headers of the call. Patterns are not
+- In the output of other commands only the known values of 8 characters or
+  more are removed: tokens from the environment and request headers of the
+  call. Shorter values can be harmless data, such as `X-Format: json`. Patterns are not
   applied there, because silent edits to issue text or file content would be
   wrong data.
 - Credentials belong in gh's own login or in `GH_TOKEN`, not in arguments.

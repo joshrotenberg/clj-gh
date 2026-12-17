@@ -26,16 +26,19 @@ Plan for 0.1.0. There are no new features in it.
 
 - Library: clj-gh
 - Objective: the three follow-ups of the independent review of pull request 11.
-- Acceptance: a header value of 4 to 7 characters is removed where it is a whole
-  word. `exec` removes token and header values from `:out` of every command. A
-  nested object before `pageInfo` does not hide it.
+- Acceptance: a header value of 4 to 7 characters is removed from arguments,
+  stderr and error data where it is a whole word. `exec` removes token and header
+  values of 8 characters or more from `:out` of every command, and keeps shorter
+  ones, which can be data such as `X-Format: json`. A nested object before
+  `pageInfo` does not hide it.
 - Implemented: `redact/redact-known`, shorter header secrets, and a test for
   `parse/page-infos`. The parser needed no change: gh's own `findEndCursor` also
   forgets the context when an object closes, and the next `"pageInfo": {` sets it
   again.
-- Verification: 104 tests with 2789 assertions on Babashka. clj-kondo and cljfmt
+- Verification: 105 tests with 2792 assertions on Babashka. clj-kondo and cljfmt
   are clean.
-- Open problems: none known.
+- Open problems: a short header value glued to other letters or digits, as after
+  `%20`, is not removed.
 - Commit: pull request.
 - Next: step 2 of the coverage plan, the rest of the issue, pull request, release
   and label commands.

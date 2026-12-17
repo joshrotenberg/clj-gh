@@ -75,7 +75,8 @@
                                    :args ["api" "x" "-H" (str "X-Api-Key: " canary)
                                           "-H" "X-Short: k3y9"]})]
               (is (not (re-find #"c4nary" (pr-str result))))
-              (is (= "echo REDACTED REDACTED ghp_kept1 REDACTED keyless" (:out result)))
+              ;; Short values stay in output, where they can be harmless data.
+              (is (= "echo REDACTED k3y9 ghp_kept1 REDACTED keyless" (:out result)))
               (is (= ["api" "x" "-H" "X-Api-Key: REDACTED" "-H" "X-Short: REDACTED"]
                      (:args result))))))))
     (testing "by commands that print a credential, which do not run"
@@ -114,3 +115,11 @@
               ["auth" "status" "--json=hosts" "--hostname=ghe.example"]]
              (map :args (fake/calls dir))))))
   (is (= :invalid-options (:kind (failure #(gh/auth-status {:host "--show-token"}))))))
+
+(deftest exec-output-keeps-short-header-values
+  (with-gh [dir [{:out "{\"format\":\"json\",\"debug\":true}" :err "json true"}]]
+    (let [result (gh/exec {:program (fake/program dir)
+                           :args ["api" "x" "-H" "X-Format: json" "-H" "X-Debug: true"]})]
+      (is (= "{\"format\":\"json\",\"debug\":true}" (:out result)))
+      (is (= "REDACTED REDACTED" (:err result)))
+      (is (= ["api" "x" "-H" "X-Format: REDACTED" "-H" "X-Debug: REDACTED"] (:args result))))))
