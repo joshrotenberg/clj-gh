@@ -16,6 +16,11 @@ Newest interval first. The remaining work list is at the top.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
 
+## Fix: URL credentials (2026-12-17)
+
+- A URL password that contains `@` was only partly removed from errors. Found
+  while working on clj-git. `bb ci` passes on both runtimes.
+
 ## Interval 5: pull requests (2026-12-17)
 
 - Library: clj-gh

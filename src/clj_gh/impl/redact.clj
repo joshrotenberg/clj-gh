@@ -21,7 +21,7 @@
   (-> (reduce #(str/replace %1 %2 "REDACTED") s secrets)
       (str/replace #"\b(?:gh[a-z]_|github_pat_)[A-Za-z0-9_.-]+" "REDACTED")
       (str/replace #"(?i)(authorization:\s*)[^\r\n]+" "$1REDACTED")
-      (str/replace #"(?i)\b(https?://)[^/\s@]+@" "$1REDACTED@")))
+      (str/replace #"(?i)\b(https?://)[^/\s\"]+@" "$1REDACTED@")))
 
 (defn- words [args]
   (remove #(str/starts-with? % "-") args))

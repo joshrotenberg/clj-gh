@@ -9,6 +9,8 @@
     "a s3cret-value b" "a REDACTED b"
     "> Authorization: Bearer abc\nnext" "> Authorization: REDACTED\nnext"
     "https://u:p@github.com/a/b" "https://REDACTED@github.com/a/b"
+    "https://u:p@ss@github.com/a/b" "https://REDACTED@github.com/a/b"
+    "{\"url\":\"https://h\",\"email\":\"a@b\"}" "{\"url\":\"https://h\",\"email\":\"a@b\"}"
     "git@github.com:a/b" "git@github.com:a/b"
     "plain highpoint ghost" "plain highpoint ghost"))
 
