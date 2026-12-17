@@ -27,6 +27,11 @@
   [err]
   (some-> (re-find #"\bHTTP (\d{3})\b" err) second parse-long))
 
+(def ^:private editor-setting
+  "gh refuses to create an issue or a pull request without a terminal when the user
+  has this setting. No flag or variable turns it off."
+  #"prefer_editor_prompt configuration are not supported")
+
 (def ^:private patterns
   ;; Matched in order against stderr, before the HTTP status. GraphQL reports
   ;; errors with status 200, so text is the only signal.
@@ -37,7 +42,11 @@
    [#"HTTP 422\b[\s\S]*already exists" :conflict]
    [#"doesn't exist in the repo .*--verify-tag|could not find any workflows named " :not-found]
    [#"not a git repository|no git remotes found|none of the git remotes configured" :no-repository]
-   [#"error connecting to|dial tcp|i/o timeout|TLS handshake timeout|connection reset by peer" :unavailable]])
+   [#"error connecting to|dial (?:tcp|unix)|i/o timeout|TLS handshake timeout|connection reset by peer" :unavailable]
+   ;; The connection ended after gh sent the request.
+   [#"(?m)(?:^|: )(?:unexpected )?EOF$|broken pipe|http2: client connection lost|http2: server sent GOAWAY" :unavailable]
+   [#"(?m)^unexpected end of JSON input$|^invalid character .* looking for beginning of value$" :parse-failed]
+   [editor-setting :unsupported-setting]])
 
 (defn- status-kind [status]
   (cond
@@ -92,10 +101,15 @@
 (defn summary
   "The line of gh output that best describes a failure."
   [{:keys [err exit]}]
-  (if-let [line (first (remove #(or (str/blank? %) (str/starts-with? % "hint:"))
-                               (str/split-lines err)))]
-    (str/replace line #"^(?:gh|GraphQL): " "")
-    (str "gh exited with status " exit)))
+  (let [line (first (remove #(or (str/blank? %) (str/starts-with? % "hint:"))
+                            (str/split-lines err)))]
+    (cond
+      (nil? line) (str "gh exited with status " exit)
+      (re-find editor-setting err)
+      (str "gh cannot do this without a terminal while prefer_editor_prompt is "
+           "enabled. Nothing was sent. Change it with "
+           "`gh config set prefer_editor_prompt disabled`")
+      :else (str/replace line #"^(?:gh|GraphQL): " ""))))
 
 (defn command-error
   "The exception for a gh command that exited with a failure status.

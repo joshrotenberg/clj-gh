@@ -261,6 +261,7 @@ for an exception from elsewhere.
 | `:invalid-request` | GitHub rejected the values |
 | `:conflict` | The state of the resource does not allow it |
 | `:rate-limited`, `:unavailable` | Transient: a limit, the network or a server error |
+| `:unsupported-setting` | A setting of gh, `prefer_editor_prompt`, stops `issue-create!` and `pr-create!` |
 | `:command-failed` | Any other gh failure |
 
 The remaining kinds are the same as in clj-git: `:invalid-options`,

@@ -28,6 +28,11 @@ conventions in both projects.
 - `:http-status` is present when gh reported one.
 - `:rate-limited` and `:unavailable` are transient conditions. For an operation
   that changes something, they do not say whether the change happened.
+- A connection that ends early is `:unavailable`. An answer that gh cannot read
+  is `:parse-failed`.
+- With `prefer_editor_prompt` enabled, gh creates no issue or pull request without
+  a terminal. No flag or variable changes that, and the library does not change
+  the user's settings. The error is `:unsupported-setting`.
 
 ## Credentials
 

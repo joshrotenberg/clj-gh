@@ -659,7 +659,8 @@
   - `:milestone` title
 
   Returns `:number` and `:url`. Throws `:not-found` when a label, a person or the
-  milestone does not exist. After `:timeout` or `:unavailable` the issue can
+  milestone does not exist, and `:unsupported-setting` when the user enabled
+  `prefer_editor_prompt` in gh. After `:timeout` or `:unavailable` the issue can
   exist. Look for it before another attempt."
   {:malli/schema [:=> [:cat schema/IssueCreateOptions] schema/IssueRef]}
   [{:keys [body] :or {body ""} :as opts}]
@@ -761,7 +762,7 @@
   - `:milestone` title
 
   Returns `:number` and `:url`. Throws `:conflict` when the branches have an open
-  pull request. gh sets labels, people and the milestone after it creates the
+  pull request, and `:unsupported-setting` as `issue-create!` does. gh sets labels, people and the milestone after it creates the
   pull request. When that fails, `:out` in the error data has the URL. After
   `:timeout` or `:unavailable` the pull request can exist."
   {:malli/schema [:=> [:cat schema/PrCreateOptions] schema/PrRef]}

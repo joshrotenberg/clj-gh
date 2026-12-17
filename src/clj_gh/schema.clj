@@ -740,6 +740,7 @@
    :invalid-request
    :conflict
    :unavailable
+   :unsupported-setting
    :command-failed])
 
 (def ErrorData

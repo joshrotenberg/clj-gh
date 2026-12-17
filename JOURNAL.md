@@ -4,7 +4,10 @@ Newest interval first. The remaining work list is at the top.
 
 ## Remaining work
 
-1. Review of the whole API and the documentation before a first release.
+1. Run the mutations with the real gh against a local server. The gh setting
+   `http_unix_socket` sends all requests to a Unix socket, so this needs no
+   network and no login.
+2. Review of the whole API and the documentation before a first release.
 
 ## For the owner
 
@@ -12,6 +15,31 @@ Newest interval first. The remaining work list is at the top.
   repository made for that purpose.
 - No remote is configured. CI has not run on GitHub.
 - There is no license file.
+
+## Interval 17: settings of gh and lost connections (2026-12-17)
+
+- Library: clj-gh
+- Objective: errors are correct with any gh settings, and when a connection ends
+  early.
+- Acceptance: each failure below has a kind that tells the caller what to do. The
+  error texts in the tests come from gh 2.107.0, except the two HTTP/2 texts and
+  the broken pipe.
+- Implemented: more patterns in `error.clj`, and the kind `:unsupported-setting`.
+- Found with the real gh, a temporary configuration, a dummy token and a Unix
+  socket in place of GitHub:
+  - When the connection ended after the request, the kind was `:command-failed`.
+    The documentation says to look for the change after `:unavailable`, so a
+    caller could create something twice. It is `:unavailable` now.
+  - An answer that gh cannot read was `:command-failed`. It is `:parse-failed`.
+  - With `prefer_editor_prompt` enabled, `issue-create!` and `pr-create!` always
+    fail. The message named a flag that the caller did not use. It now says which
+    setting to change, and that nothing was sent.
+  - Telemetry logs on stderr do not change the kind or the message.
+- Verification: `bb ci` passes on both runtimes. 90 tests with 2532 assertions.
+  The library with the real gh gives the new kinds. No request left the machine.
+- Open problems: the check with the real gh is not an automated test yet.
+- Commit: merged to local `main`. Not pushed, because there is no remote.
+- Next: automated tests with the real gh and a local server.
 
 ## Interval 16: messages for invalid options (2026-12-17)
 

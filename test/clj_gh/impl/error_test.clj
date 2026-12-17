@@ -17,6 +17,16 @@
     "error connecting to nope.invalid\ncheck your internet connection or https://githubstatus.com" :unavailable
     "Get \"https://api.github.com/user\": proxyconnect tcp: dial tcp 127.0.0.1:1: connect: connection refused" :unavailable
     "gh: Server Error (HTTP 502)" :unavailable
+    ;; The connection ended after the request was sent.
+    "Post \"https://api.github.com/graphql\": EOF" :unavailable
+    "unexpected EOF" :unavailable
+    "Post \"https://api.github.com/graphql\": write unix ->/x.sock: write: broken pipe" :unavailable
+    "Post \"https://api.github.com/graphql\": http2: client connection lost" :unavailable
+    "Post \"https://api.github.com/graphql\": dial unix /x.sock: connect: no such file or directory" :unavailable
+    ;; GitHub answered, and gh could not read the answer.
+    "unexpected end of JSON input" :parse-failed
+    "invalid character '<' looking for beginning of value" :parse-failed
+    "the branch EOF is not here" :command-failed
     "gh: Conflict (HTTP 409)" :conflict
     "failed to run git: fatal: not a git repository (or any of the parent directories): .git" :no-repository
     "no git remotes found" :no-repository
@@ -39,6 +49,13 @@
   (is (= :invalid-request
          (error/classify {:exit 1 :err "gh: Validation Failed (HTTP 422)"
                           :response {:status 422 :body {"errors" [{"code" "invalid"}]}}}))))
+
+(deftest settings-that-stop-gh
+  (let [data (ex-data (error/command-error
+                       :x {:exit 1 :out "" :args ["pr" "create"]
+                           :err "--editor or enabled prefer_editor_prompt configuration are not supported in non-tty mode\n"}))]
+    (is (= :unsupported-setting (:kind data)))
+    (is (re-find #"`gh config set prefer_editor_prompt disabled`" (:message data)))))
 
 (deftest command-errors
   (is (= {:type :clj-gh/error :kind :not-found :op :x :message "Not Found (HTTP 404)"
