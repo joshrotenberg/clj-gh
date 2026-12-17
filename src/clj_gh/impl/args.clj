@@ -40,11 +40,41 @@
         "mutation" (or (not (pos? depth)) (recur depth more))
         (recur depth more)))))
 
+(defn- child?
+  "Whether `index` is directly inside the selection set that opens at `open`."
+  [^String code open index]
+  (= 1 (reduce (fn [d c]
+                 (let [d (case c \{ (inc d) \} (dec d) d)]
+                   (if (zero? d) (reduced 0) d)))
+               1 (subs code (inc open) index))))
+
 (defn paginated?
   "Whether a GraphQL document has the parts that gh needs to request the next
-  page. Without them gh stops after the first page and reports no error."
+  page: a nullable `$endCursor: String` variable and a field with the argument
+  `after: $endCursor` that selects `pageInfo {hasNextPage endCursor}`. gh
+  follows the first `pageInfo` of the response, so the document must not select
+  another one before it. Comments and strings do not count. Without these parts
+  gh can stop early and report no error."
   [document]
-  (every? #(str/includes? document %) ["$endCursor" "pageInfo" "hasNextPage"]))
+  (let [code (str/replace document graphql-text " ")
+        after (re-matcher #"\bafter\s*:\s*\$endCursor\b" code)
+        ;; The selection set after the arguments, which can hold input objects.
+        open (when (.find after)
+               (some->> (str/index-of code ")" (.end after)) (str/index-of code "{")))
+        ;; The first pageInfo in the document, not an alias and not aliased.
+        page-info (re-matcher #"(?<!:\s{0,99})\bpageInfo\s*\{([^{}]*)\}" code)
+        found? (.find page-info)
+        any (re-matcher #"\bpageInfo\b" code)]
+    (boolean
+     (and (re-find #"\$endCursor\s*:\s*String\b(?!\s*!)" code)
+          open found?
+          (.find any)
+          (= (.start any) (.start page-info))
+          ;; It is a field of the connection that takes the cursor.
+          (< open (.start page-info))
+          (child? code open (.start page-info))
+          (re-find #"\bhasNextPage\b" (.group page-info 1))
+          (re-find #"\bendCursor\b" (.group page-info 1))))))
 
 (defn graphql-pages
   "Arguments for a paginated GraphQL query. Strings use --raw-field, because

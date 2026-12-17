@@ -22,6 +22,27 @@ Plan for 0.1.0. There are no new features in it.
 - CI passes on Linux and macOS.
 - There is no license file.
 
+## Interval 24: complete GraphQL pagination (2026-12-17)
+
+- Library: clj-gh
+- Objective: `graphql-pages` never returns an incomplete list as complete.
+  Finding P0-1 of the review of 2026-12-17.
+- Acceptance: a query that gh cannot page through, because of a missing cursor
+  argument, a `String!` cursor, a field only in a comment or string, or another
+  `pageInfo` before the one of the connection, is `:invalid-options`. A last page
+  with `hasNextPage` true or without `pageInfo` is `:incomplete`. A page with
+  errors is an error. Both keep the pages that were read.
+- Implemented: a stricter `args/paginated?`, `parse/page-infos`, which reads the
+  response tokens in the order gh does, the error kind `:incomplete` and `:pages`
+  in the error data.
+- Verification: 95 tests with 2616 assertions on Babashka, and 10 tests with 276
+  assertions with the real gh 2.89. The cloud session cannot reach Clojars, so
+  the JVM tests and cljfmt through `bb ci` ran only in CI. clj-kondo and the
+  cljfmt binary are clean.
+- Open problems: none known.
+- Commit: pull request.
+- Next: P0-4, failed checks against errors in `pr-checks`.
+
 ## Interval 23: known limits and the plan for 0.1.0 (2026-12-17)
 
 - Library: both

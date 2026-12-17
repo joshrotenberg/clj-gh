@@ -191,28 +191,64 @@
   (error/check-options! :graphql! schema/GraphqlOptions opts)
   (graphql* :graphql! opts))
 
+(defn- page-error
+  "The error for a page of `graphql-pages` that has errors. gh exits with a
+  failure status then, so this is a second line of defense."
+  [op result pages]
+  (when-let [page (first (filter #(seq (get % "errors")) pages))]
+    (let [first-error (first (get page "errors"))
+          message (or (when (map? first-error) (get first-error "message"))
+                      "GraphQL error")]
+      (error/error op (error/classify {:exit 0 :err ""
+                                       :response {:status 200 :body page}})
+                   (str message)
+                   (-> result (dissoc :out) (assoc :pages pages))))))
+
+(defn- incomplete-error
+  "The error when gh stopped before the last page. gh stops without an error
+  when the first `pageInfo` of a page has no `hasNextPage`, or `hasNextPage` is
+  true without an `endCursor`."
+  [op result pages infos]
+  (let [{:keys [has-next-page] :as info} (peek infos)]
+    (when-not (false? has-next-page)
+      (error/error op :incomplete
+                   (if (contains? info :has-next-page)
+                     "gh stopped before the last page: hasNextPage is true without an endCursor"
+                     "gh stopped before the last page: the response has no pageInfo with hasNextPage")
+                   (-> result (dissoc :out) (assoc :pages pages))))))
+
 (defn graphql-pages
   "Read every page of a GraphQL connection.
 
   Takes the options of `graphql` except `:operation-name`. The query must declare
   an `$endCursor: String` variable, use it as `after`, and select
-  `pageInfo {hasNextPage endCursor}`. Variables must be strings, integers,
+  `pageInfo {hasNextPage endCursor}`. gh follows the first `pageInfo` in the
+  response, so select it before any other. Variables must be strings, integers,
   booleans or nil.
 
   Returns a vector with the `data` of each page. There is no limit on the number
-  of pages."
+  of pages. A page with errors throws. When gh stops before `hasNextPage` is
+  false, for example because `endCursor` is null, the error has kind
+  `:incomplete`. In both cases `:pages` of the error data holds the responses
+  that were read."
   {:malli/schema [:=> [:cat schema/GraphqlPagesOptions] schema/GraphqlPages]}
   [{:keys [query] :as opts}]
   (error/check-options! :graphql-pages schema/GraphqlPagesOptions opts)
   (when (args/mutation? query)
     (reject-query! :graphql-pages "must not define a mutation"))
   (when-not (args/paginated? query)
-    (reject-query! :graphql-pages "must use $endCursor and select pageInfo {hasNextPage endCursor}"))
+    (reject-query! :graphql-pages "must declare $endCursor: String, use it as after, and select pageInfo {hasNextPage endCursor}"))
   (let [result (apply gh :graphql-pages opts (args/graphql-pages opts))
-        pages (:value (parse/json (:out result)))]
-    (parsed :graphql-pages result schema/GraphqlPages
-            (when (and (vector? pages) (every? #(map? (get % "data")) pages))
-              (mapv #(get % "data") pages)))))
+        pages (:value (parse/json (:out result)))
+        pages (when (and (vector? pages) (seq pages) (every? map? pages)) pages)]
+    (some-> pages (->> (page-error :graphql-pages result)) throw)
+    (let [data (parsed :graphql-pages result schema/GraphqlPages
+                       (when (and pages (every? #(map? (get % "data")) pages))
+                         (mapv #(get % "data") pages)))]
+      (some-> (incomplete-error :graphql-pages result pages
+                                (parse/page-infos (:out result)))
+              throw)
+      data)))
 
 (defn auth-status
   "List the accounts that gh knows and test each one.

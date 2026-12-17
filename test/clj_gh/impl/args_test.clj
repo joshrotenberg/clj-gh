@@ -28,6 +28,26 @@
   (is (false? (args/mutation? (str "query($s: String = \""
                                    (str/join (repeat 100000 "a\\n")) "\") { a }")))))
 
+(deftest paginated?
+  (are [document expected] (= expected (args/paginated? document))
+    "query($endCursor: String) {x(first: 1, after: $endCursor) {pageInfo {hasNextPage endCursor}}}" true
+    "query($n: Int, $endCursor:String){x(after:$endCursor){nodes{a} pageInfo{endCursor hasNextPage}}}" true
+    ;; Not usable for the first page, where the cursor is null.
+    "query($endCursor: String!) {x(after: $endCursor) {pageInfo {hasNextPage endCursor}}}" false
+    "query($endCursor: String) {x(first: 1) {pageInfo {hasNextPage endCursor}}}" false
+    "query($endCursor: String) {x(after: $endCursor) {pageInfo {hasNextPage}}}" false
+    "query($endCursor: String) {x(after: $endCursor) {pageInfo {endCursor} hasNextPage}}" false
+    "query($endCursor: String) {x(after: $endCursor) {nodes {a}}} # pageInfo {hasNextPage endCursor}" false
+    "query($endCursor: String) {x(after: $endCursor, q: \"pageInfo {hasNextPage endCursor}\") {a}}" false
+    "query {x(after: \"$endCursor\") {pageInfo {hasNextPage endCursor}}} # $endCursor: String" false
+    ;; gh follows the first pageInfo, so it must belong to the connection.
+    "query($endCursor: String) {x(after: $endCursor, o: {f: A}) {totalCount nodes {labels(first: 1) {nodes {n}}} pageInfo {hasNextPage endCursor}}}" true
+    "query($endCursor: String) {x(after: $endCursor) {nodes {labels(first: 1) {pageInfo {hasNextPage endCursor}}} pageInfo {hasNextPage endCursor}}}" false
+    "query($endCursor: String) {y {pageInfo {hasNextPage endCursor}} x(after: $endCursor) {pageInfo {hasNextPage endCursor}}}" false
+    "query($endCursor: String) {x(after: $endCursor) {nodes {a}} y {pageInfo {hasNextPage endCursor}}}" false
+    "query($endCursor: String) {x(after: $endCursor) {p: pageInfo {hasNextPage endCursor}}}" false
+    "query($endCursor: String) {x(after: $endCursor) {pageInfo: y {hasNextPage endCursor}}}" false))
+
 (deftest graphql-pages
   (is (= ["api" "graphql" "--paginate" "--slurp" "--header=A: b" "--hostname=h"
           "--raw-field=query=q" "--raw-field=at=@/etc/passwd" "--field=b=true"

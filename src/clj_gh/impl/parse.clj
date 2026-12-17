@@ -69,6 +69,49 @@
       {:value (json/parse-string-strict s)}
       (catch Exception _ nil))))
 
+(def ^:private json-token
+  #"\"(?:[^\"\\]|\\.)*\"|[\[\]{}]|true|false|null|-?[0-9][0-9.eE+-]*")
+
+(defn page-infos
+  "For each page of `gh api graphql --paginate --slurp` output, what gh read to
+  decide whether to request another page: `{:has-next-page b :end-cursor s}`.
+  gh uses the first `hasNextPage` and `endCursor` inside an object named
+  `pageInfo`, in the order of the response text. Parsed maps lose that order,
+  so this reads the tokens as gh does. A key that gh did not find is absent.
+  Strings are compared as they appear in the text, without unescaping."
+  [out]
+  (loop [[token & more] (re-seq json-token out)
+         stack [] idx 0 last-key nil context nil
+         page nil pages []]
+    (if (nil? token)
+      pages
+      (let [in-object? (= \{ (peek stack))
+            ;; Depth 1 is the array of pages. A page starts at depth 2.
+            page-start? (and (= token "{") (= 1 (count stack)))
+            page-end? (and (= token "}") (= 2 (count stack)))]
+        (case token
+          ("{" "[")
+          (recur more (conj stack (first token)) 0 last-key last-key
+                 (if page-start? {} page) pages)
+          ("}" "]")
+          (recur more (pop stack) 0 last-key nil
+                 (if page-end? nil page) (if page-end? (conj pages page) pages))
+          (let [key? (and in-object? (even? idx))
+                value (when (str/starts-with? token "\"")
+                        (subs token 1 (dec (count token))))
+                found (when (and page (not key?) (= "pageInfo" context)
+                                 (not (and (contains? page :has-next-page)
+                                           (contains? page :end-cursor))))
+                        ;; Like gh, a later value replaces an earlier one
+                        ;; until both are found.
+                        (cond
+                          (and (= "hasNextPage" last-key) (#{"true" "false"} token))
+                          [:has-next-page (= "true" token)]
+                          (and (= "endCursor" last-key) value)
+                          [:end-cursor value]))]
+            (recur more stack (inc idx) (if key? value last-key) context
+                   (if found (conj page found) page) pages)))))))
+
 (defn- headers [lines]
   (into {}
         (keep #(when-let [[_ k v] (re-matches #"([^:]+):\s*(.*)" %)]

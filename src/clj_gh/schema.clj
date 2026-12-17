@@ -741,6 +741,7 @@
    :conflict
    :unavailable
    :unsupported-setting
+   :incomplete
    :command-failed])
 
 (def ErrorData
@@ -756,6 +757,8 @@
    [:created {:optional true} IssueRef]
    [:http-status {:optional true} :int]
    [:response {:optional true} Response]
+   ;; The responses that `graphql-pages` read before the error.
+   [:pages {:optional true} [:vector :any]]
    [:cwd {:optional true} :string]
    [:args {:optional true} [:vector :string]]
    [:exit {:optional true} :int]

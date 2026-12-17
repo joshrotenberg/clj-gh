@@ -127,7 +127,14 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
   `type`. Errors without a type are problems with the query, which makes them
   `:invalid-request`.
 - `graphql-pages` refuses a query without the parts that gh needs for the next
-  page, because gh would return the first page only and report success.
+  page, because gh would return the first page only and report success. The
+  check ignores comments and strings, and requires that the first `pageInfo` of
+  the document belongs to the connection with `after: $endCursor`, because gh
+  follows the first one in the response.
+- gh also stops without an error when `hasNextPage` is true and `endCursor` is
+  null. `graphql-pages` reads the response as gh does and throws `:incomplete`
+  unless the last page has `hasNextPage` false. An incomplete list must never
+  look complete.
 - gh cannot combine pagination with a request body, so variables there are
   scalars. Strings use `--raw-field`. `--field` would read a file for a value
   that starts with `@`.

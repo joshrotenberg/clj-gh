@@ -229,7 +229,13 @@ join them:
 
 `graphql-pages` reads every page of a connection and returns a vector. The query
 must declare `$endCursor: String`, use it as `after`, and select
-`pageInfo {hasNextPage endCursor}`.
+`pageInfo {hasNextPage endCursor}` in that connection. gh follows the first
+`pageInfo` of the response, so no other `pageInfo` can come before it.
+
+gh stops without an error when a page has `hasNextPage` true and no `endCursor`.
+`graphql-pages` checks that the last page has `hasNextPage` false, and throws
+`:incomplete` when it does not. A page with errors throws too. In both cases
+`:pages` of the error data holds the responses that were read.
 
 ### Any gh command
 
@@ -265,6 +271,7 @@ for an exception from elsewhere.
 | `:invalid-request` | GitHub rejected the values |
 | `:conflict` | The state of the resource does not allow it |
 | `:rate-limited`, `:unavailable` | Transient: a limit, the network or a server error |
+| `:incomplete` | `graphql-pages` stopped before the last page |
 | `:unsupported-setting` | A setting of gh, `prefer_editor_prompt`, stops `issue-create!` and `pr-create!` |
 | `:command-failed` | Any other gh failure |
 

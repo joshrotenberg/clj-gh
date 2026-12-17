@@ -58,13 +58,57 @@
       gh/graphql-pages {:query paged :operation-name "A"})
     (is (empty? (fake/calls dir)))))
 
+(defn- page
+  "A page of `viewer.repositories` as GitHub sends it."
+  [n has-next cursor]
+  {"data" {"viewer" {"repositories" {"nodes" [{"name" (str "r" n)}]
+                                     "pageInfo" {"hasNextPage" has-next
+                                                 "endCursor" cursor}}}}})
+
+(defn- data [p] (get p "data"))
+
 (deftest graphql-pages
-  (with-gh [dir [{:out "[{\"data\":{\"n\":1}},{\"data\":{\"n\":2}}]"}
-                 {:out "[{\"data\":null}]"}]]
-    (let [opts {:program (fake/program dir) :query paged :variables {:x 1}}]
-      (is (= [{"n" 1} {"n" 2}] (valid schema/GraphqlPages (gh/graphql-pages opts))))
-      (is (= ["api" "graphql" "--paginate" "--slurp" (str "--raw-field=query=" paged)
-              "--field=x=1"]
-             (:args (first (fake/calls dir)))))
-      (testing "unexpected output"
-        (is (= :parse-failed (:kind (failure #(gh/graphql-pages opts)))))))))
+  (let [pages [(page 1 true "c1") (page 2 false "c2")]]
+    (with-gh [dir [{:out (json/generate-string pages)}
+                   {:out "[{\"data\":null}]"}
+                   {:out "[]"}]]
+      (let [opts {:program (fake/program dir) :query paged :variables {:x 1}}]
+        (is (= (mapv data pages) (valid schema/GraphqlPages (gh/graphql-pages opts))))
+        (is (= ["api" "graphql" "--paginate" "--slurp" (str "--raw-field=query=" paged)
+                "--field=x=1"]
+               (:args (first (fake/calls dir)))))
+        (testing "unexpected output"
+          (is (= :parse-failed (:kind (failure #(gh/graphql-pages opts)))))
+          (is (= :parse-failed (:kind (failure #(gh/graphql-pages opts))))))))))
+
+(deftest graphql-pages-must-reach-the-last-page
+  ;; gh stops without an error when it finds no cursor for the next page.
+  (are [pages] (let [out (json/generate-string pages)]
+                 (with-gh [dir [{:out out}]]
+                   (let [data (failure #(gh/graphql-pages {:program (fake/program dir)
+                                                           :query paged}))]
+                     (and (is (= :incomplete (:kind data)))
+                          (is (= pages (:pages data)))
+                          (is (not (contains? data :out)))))))
+    [(page 1 true nil)]
+    [(page 1 true "c1") (page 2 true nil)]
+    [(page 1 true "")]
+    [{"data" {"viewer" {"repositories" {"nodes" []}}}}]
+    [{"data" {"viewer" {"repositories" {"pageInfo" {"endCursor" "c1"}}}}}]
+    [{"data" {"viewer" nil}}]))
+
+(deftest graphql-pages-with-errors
+  (let [error {"type" "NOT_FOUND" "path" ["viewer"] "message" "Could not resolve"}
+        pages [(page 1 true "c1") (assoc (page 2 false nil) "errors" [error])]]
+    (testing "a page with errors and exit status 0"
+      (with-gh [dir [{:out (json/generate-string pages)}]]
+        (let [data (failure #(gh/graphql-pages {:program (fake/program dir) :query paged}))]
+          (is (= {:kind :not-found :message "Could not resolve"}
+                 (select-keys data [:kind :message])))
+          (is (= pages (:pages data))))))
+    (testing "gh fails on the second page"
+      (with-gh [dir [{:out (str "[" (json/generate-string (page 1 true "c1")) ",")
+                      :err "gh: HTTP 502\n" :exit 1}]]
+        (is (= :unavailable
+               (:kind (failure #(gh/graphql-pages {:program (fake/program dir)
+                                                   :query paged})))))))))
