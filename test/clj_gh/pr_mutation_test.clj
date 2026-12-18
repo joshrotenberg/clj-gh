@@ -133,12 +133,16 @@
                 :body "See" :commit-oid oid
                 :comments [{:path "src/a.clj" :line 4 :body "Off by one"}
                            {:path "src/b.clj" :start-line 2 :line 5 :side :left
-                            :body "Remove"}]}]
+                            :body "Remove"}
+                           {:path "src/c.clj" :start-line 40 :start-side :left :line 12
+                            :body "Both sides"}]}]
       (is (= :commented (:state (valid schema/ReviewRef (gh/pr-review! opts)))))
       (is (= {"event" "COMMENT" "body" "See" "commit_id" oid
               "comments" [{"path" "src/a.clj" "line" 4 "side" "RIGHT" "body" "Off by one"}
                           {"path" "src/b.clj" "line" 5 "side" "LEFT" "start_line" 2
-                           "start_side" "LEFT" "body" "Remove"}]}
+                           "start_side" "LEFT" "body" "Remove"}
+                          {"path" "src/c.clj" "line" 12 "side" "RIGHT" "start_line" 40
+                           "start_side" "LEFT" "body" "Both sides"}]}
              (json/parse-string (:in (first (fake/calls dir))))))
       (is (= :invalid-request (:kind (failure #(gh/pr-review! opts))))))))
 
@@ -152,6 +156,11 @@
                                                           {"mergeMethod" "SQUASH"}}}}})
                    view (graphql {"data" {"disablePullRequestAutoMerge"
                                           {"pullRequest" {"autoMergeRequest" nil}}}})
+                   view (graphql {"data" {"enablePullRequestAutoMerge"
+                                          {"pullRequest" {"autoMergeRequest" nil}}}})
+                   view (graphql {"data" {"disablePullRequestAutoMerge"
+                                          {"pullRequest" {"autoMergeRequest"
+                                                          {"mergeMethod" "SQUASH"}}}}})
                    view (assoc (graphql {"data" {"enablePullRequestAutoMerge" nil}
                                          "errors" [{"message" "Pull request is in clean status"}]})
                                :exit 1 :err "gh: Pull request is in clean status\n")]]
@@ -161,6 +170,11 @@
                       (gh/pr-auto-merge! (assoc opts :method :squash :head-oid oid)))))
         (is (= {:enabled? false :method nil}
                (valid schema/AutoMerge (gh/pr-auto-merge! (assoc opts :disable? true)))))
+        (testing "an answer that does not show the change"
+          (is (= :parse-failed
+                 (:kind (failure #(gh/pr-auto-merge! (assoc opts :method :squash))))))
+          (is (= :parse-failed
+                 (:kind (failure #(gh/pr-auto-merge! (assoc opts :disable? true)))))))
         (is (= :invalid-request
                (:kind (failure #(gh/pr-auto-merge! (assoc opts :method :merge))))))
         (let [[view enable] (fake/calls dir)
@@ -215,6 +229,9 @@
       gh/pr-merge! {:repo "a/b" :number 1 :method :merge :head-oid "main"}
       gh/pr-review! {:repo "a/b" :number 1 :event :comment :body "b"
                      :comments [{:path "a" :line 2 :start-line 2 :body "c"}]}
+      gh/pr-review! {:repo "a/b" :number 1 :event :comment :body "b"
+                     :comments [{:path "a" :line 2 :side :left :start-line 3
+                                 :start-side :left :body "c"}]}
       gh/pr-review! {:repo "a/b" :number 1 :event :comment :body "b"
                      :comments [{:path "a" :line 2 :start-side :left :body "c"}]}
       gh/pr-review! {:repo "a/b" :number 1 :event :comment :body "b"

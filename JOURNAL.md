@@ -36,7 +36,7 @@ Plan for 0.1.0. There are no new features in it.
 - Implemented: the fields, `ReviewComment`, `run-log`, `run-rerun!`,
   `run-cancel!` and `pr-auto-merge!`, which reads the id of the pull request and
   sends a GraphQL mutation. All new writes are `:write`.
-- Verification: 109 tests with 3007 assertions on Babashka. clj-kondo and cljfmt
+- Verification: 109 tests with 3019 assertions on Babashka. clj-kondo and cljfmt
   are clean. The new mutations are tested with the fake gh only.
 - Open problems: gh reads at most 100 files and closing issues in `pr-view`.
 - Commit: pull request.

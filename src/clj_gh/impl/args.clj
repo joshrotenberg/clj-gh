@@ -344,9 +344,11 @@
   (or (when (and (not= :approve event) (nil? body))
         [[:body] (str "is required for " event)])
       (first (keep-indexed
-              (fn [i {:keys [line start-line start-side]}]
+              (fn [i {:keys [line side start-line start-side]}]
                 (cond
-                  (and start-line (>= start-line line))
+                  ;; Lines of the two sides count in different files.
+                  (and start-line (>= start-line line)
+                       (= (or start-side side :right) (or side :right)))
                   [[:comments i :start-line] "must be before :line"]
                   (and start-side (not start-line))
                   [[:comments i :start-side] "needs :start-line"]))

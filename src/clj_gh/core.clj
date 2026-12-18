@@ -1090,10 +1090,15 @@
                                                                            :rebase "REBASE"} method))
                                                    head-oid (assoc :head head-oid)))
                          (:host (args/repo-api opts "")) (assoc :host (:host (args/repo-api opts "")))))
-        request (get-in data [(if disable? "disablePullRequestAutoMerge" "enablePullRequestAutoMerge")
-                              "pullRequest" "autoMergeRequest"])]
+        pull-request (get-in data [(if disable? "disablePullRequestAutoMerge"
+                                       "enablePullRequestAutoMerge")
+                                   "pullRequest"])
+        request (when (map? pull-request) (get pull-request "autoMergeRequest"))]
+    ;; Turning it on must leave a request, and turning it off must remove it.
+    ;; Anything else is not the answer that the caller relies on.
     (parsed :pr-auto-merge! {} schema/AutoMerge
-            (when (or (nil? request) (map? request))
+            (when (and (map? pull-request)
+                       (if disable? (nil? request) (map? request)))
               {:enabled? (some? request)
                :method (some-> request (get "mergeMethod") parse/enum)}))))
 
