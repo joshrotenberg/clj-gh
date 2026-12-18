@@ -7,6 +7,8 @@
             [clj-gh.fake :as fake :refer [with-gh]]
             [clj-gh.impl.resource :as resource]
             [clj-gh.schema :as schema]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [are deftest is testing]]))
 
 (defn- map-keys [schema]
@@ -169,6 +171,58 @@
               ["release" "list" "--repo=a/b" "--exclude-drafts" "--exclude-pre-releases"
                "--limit=2"]]
              (map (comp pop :args) (fake/calls dir)))))))
+
+(defn- downloader
+  "A gh that writes `names` into the directory of `--dir=` and records its
+  arguments in `args`, one per line."
+  [names]
+  (let [bin (fake/install! [])
+        script (str "#!/bin/sh\nd=$(dirname \"$0\")\n: > \"$d/args\"\n"
+                    "for a in \"$@\"; do printf '%s\\n' \"$a\" >> \"$d/args\"; case \"$a\" in --dir=*) out=${a#--dir=};; esac; done\n"
+                    (apply str (for [n names] (str "echo x > \"$out/" n "\"\n"))))]
+    (spit (io/file bin "gh") script)
+    bin))
+
+(deftest release-download
+  (let [bin (downloader ["app.tar.gz" "app.zip"])
+        work (fake/install! [])]
+    (try
+      (io/make-parents (io/file work "out" "old.txt"))
+      (spit (io/file work "out" "old.txt") "keep")
+      (let [result (valid schema/Downloaded
+                          (gh/release-download! {:program (fake/program bin) :cwd work
+                                                 :repo "a/b" :tag "v1" :dir "out"
+                                                 :patterns ["*.tar.gz" "*.zip"]}))
+            out (.getCanonicalPath (io/file work "out"))]
+        (is (= [{:name "app.tar.gz" :path (str out "/app.tar.gz")}
+                {:name "app.zip" :path (str out "/app.zip")}]
+               result))
+        (is (= ["release" "download" "v1" "--repo=a/b" (str "--dir=" out)
+                "--pattern=*.tar.gz" "--pattern=*.zip"]
+               (str/split-lines (slurp (io/file bin "args"))))))
+      (testing "invalid options do not run gh"
+        (are [opts] (= :invalid-options
+                       (:kind (failure #(gh/release-download!
+                                         (merge {:program (fake/program bin) :cwd work} opts)))))
+          {:dir "out"}
+          {:dir "missing" :tag "v1"}
+          {:dir "out" :tag "v1" :archive :rar}
+          {:dir "out" :tag "-x"}
+          {:dir "out" :tag "v1" :patterns ["*"] :archive :zip}))
+      (finally (fake/delete! bin) (fake/delete! work))))
+  (testing "files written before gh failed are in the error"
+    (let [bin (downloader ["a.tar.gz"])
+          work (fake/install! [])]
+      (try
+        (spit (io/file bin "gh")
+              (str (slurp (io/file bin "gh"))
+                   "echo 'b.zip already exists (use `--clobber` to overwrite file or `--skip-existing` to skip file)' >&2\nexit 1\n"))
+        (let [data (failure #(gh/release-download! {:program (fake/program bin) :dir work
+                                                    :tag "v1"}))]
+          (is (= :command-failed (:kind data)))
+          (is (= [{:name "a.tar.gz" :path (str (.getCanonicalPath (io/file work)) "/a.tar.gz")}]
+                 (:downloaded data))))
+        (finally (fake/delete! bin) (fake/delete! work))))))
 
 (deftest release-view
   (with-gh [dir [{:out (json/generate-string

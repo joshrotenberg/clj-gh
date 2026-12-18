@@ -12,7 +12,7 @@
 (def strings
   ["main" "a/b" "h.example/a/b" "feat/x" "refs/heads/x" "a:b" "HEAD~1" "v1.0" "user.name"
    "a b" " -x" "-x" "--evil" "--evil=1" "+x" ":x" "a,b" "\"q\"" "'q'" "$(x)" "`x`" "a;b" "*"
-   "@me" "@file" "{owner}" "..", "a..b" "a\nb" "\n" "\t" "" " " "☃" "é́" "\u0000"
+   "@me" "@file" "{owner}" "." "..", "a..b" "a\nb" "\n" "\t" "" " " "☃" "é́" "\u0000"
    "https://me:pw@h.example/x" "ffffff" "2026-12-31T12:00:00Z"
    "0123456789abcdef0123456789abcdef01234567"])
 

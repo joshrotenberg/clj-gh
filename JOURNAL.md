@@ -22,6 +22,24 @@ Plan for 0.1.0. There are no new features in it.
 - CI passes on Linux and macOS.
 - There is no license file.
 
+## Interval 30: download the assets of a release (2026-12-18)
+
+- Library: clj-gh
+- Objective: `release-download!`, which banco needs to upgrade itself.
+- Acceptance: assets by tag and glob patterns, or the source archive, go into an
+  existing directory relative to `:cwd`. The result lists the files that were
+  added. A file that exists is never replaced. Without a tag, patterns or an
+  archive are required, as gh requires.
+- Implemented: `release-download!`. Its effect is `:write`, because it writes
+  files on the local disk, although it changes nothing on GitHub. A failure after
+  some files were written lists them in `:downloaded`. `:patterns` with
+  `:archive` is `:invalid-options`, as gh refuses the pair.
+- Verification: 110 tests with 3078 assertions on Babashka. clj-kondo and cljfmt are clean.
+- Open problems: the result comes from comparing the directory before and after,
+  so a file that another program adds at the same time is listed too.
+- Commit: pull request.
+- Next: the rest of the coverage plan, after banco's next needs.
+
 ## Interval 29: what banco needs from GitHub (2026-12-18)
 
 - Library: clj-gh

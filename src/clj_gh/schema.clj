@@ -620,6 +620,19 @@
    [:repo {:optional true} Repo]
    [:tag {:optional true} Selector]))
 
+(def ReleaseDownloadOptions
+  "Without `:tag`, `:patterns` or `:archive` is required."
+  (options
+   [:repo {:optional true} Repo]
+   [:tag {:optional true} Selector]
+   [:dir [:and Arg [:string {:min 1}]]]
+   [:patterns {:optional true} [:vector {:min 1} [:and Arg [:string {:min 1}]]]]
+   [:archive {:optional true} [:enum :zip :tar.gz]]))
+
+(def Downloaded
+  "The files that a download added, by name, with their paths."
+  [:vector [:map [:name :string] [:path :string]]])
+
 (def ReleaseSummary
   [:map {:closed true}
    [:tag-name :string]
@@ -779,6 +792,8 @@
    [:problems {:optional true} [:vector :map]]
    ;; An issue or pull request that exists, because a later step failed.
    [:created {:optional true} IssueRef]
+   ;; Files that `release-download!` wrote before it failed.
+   [:downloaded {:optional true} Downloaded]
    [:http-status {:optional true} :int]
    [:response {:optional true} Response]
    ;; The responses that `graphql-pages` read before the error.
