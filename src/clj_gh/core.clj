@@ -65,7 +65,9 @@
   - `:check?` throw when the exit status is not zero (default true)
 
   Returns `{:args :exit :out :err}`. Credentials are removed from `:args`, from
-  `:err` and from the output of `gh auth` commands. Other output is unchanged.
+  `:err` and from the output of `gh auth` commands. In other output only the
+  known values of 8 characters or more are removed: tokens from the environment
+  and request headers.
   Commands that print a credential, such as `gh auth token`, are refused with
   `:invalid-options`."
   {:clj-gh/effect :unknown
@@ -79,10 +81,12 @@
   (let [run (if (:check? opts true) process/run-ok process/run)
         {:keys [secrets] :as result}
         (run :exec (assoc (common opts) :args args :in (:in opts)))]
-    (cond-> (-> (dissoc result :secrets)
-                (update :args #(redact/redact-args secrets %))
-                (update :err #(redact/redact secrets %)))
-      (redact/auth-command? args) (update :out #(redact/redact secrets %)))))
+    (-> (dissoc result :secrets)
+        (update :args #(redact/redact-args secrets %))
+        (update :err #(redact/redact secrets %))
+        (update :out (if (redact/auth-command? args)
+                       #(redact/redact secrets %)
+                       #(redact/redact-output secrets %))))))
 
 (defn- encode-body [op path body]
   (try

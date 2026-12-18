@@ -60,3 +60,12 @@
                              ["api" "--header=X-Api-Key: k3y" "-H" "Authorization: Bearer abc"
                               "--header" "x-short: 1" "--header=Accept: text/plain"
                               "-HCookie: c" "ghp_abc123" "path/s3cret-value"]))))
+
+(deftest short-header-secrets
+  (is (= ["k3y9" "s3cretvalue123"]
+         (redact/header-secrets ["api" "-H" "X-Key: k3y9" "-H" "X-Other: s3cretvalue123"
+                                 "-H" "X-Flag: on"])))
+  (are [in out] (= out (redact/redact ["k3y9"] in))
+    "bad key k3y9 here" "bad key REDACTED here"
+    "k3y9" "REDACTED"
+    "xk3y9 k3y9x k3y9_ keep" "xk3y9 k3y9x k3y9_ keep"))

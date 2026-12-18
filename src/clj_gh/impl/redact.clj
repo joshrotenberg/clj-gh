@@ -1,7 +1,8 @@
 (ns clj-gh.impl.redact
   "Removes credentials from text."
   (:require [clojure.string :as str])
-  (:import [java.util Locale]))
+  (:import [java.util Locale]
+           [java.util.regex Pattern]))
 
 (def ^:private token-variables
   ["GH_TOKEN" "GITHUB_TOKEN" "GH_ENTERPRISE_TOKEN" "GITHUB_ENTERPRISE_TOKEN"])
@@ -15,11 +16,33 @@
        distinct
        vec))
 
+(defn- remove-secret
+  "Replace `secret` in `s`. A value shorter than 8 characters is only replaced
+  where it is not part of a longer word, so that it does not damage other text."
+  [s ^String secret]
+  (if (<= 8 (count secret))
+    (str/replace s secret "REDACTED")
+    (str/replace s (re-pattern (str "(?<![A-Za-z0-9_])" (Pattern/quote secret)
+                                    "(?![A-Za-z0-9_])"))
+                 "REDACTED")))
+
+(defn redact-known
+  "Remove known `secrets` from `s`, and nothing else."
+  [secrets s]
+  (reduce remove-secret s secrets))
+
+(defn redact-output
+  "Remove the known `secrets` of 8 characters or more from the output of a
+  command. Shorter values can be harmless, such as `X-Format: json`, and removing
+  them would damage data."
+  [secrets s]
+  (redact-known (filter #(<= 8 (count %)) secrets) s))
+
 (defn redact
   "Remove known `secrets`, GitHub tokens, authorization headers and URL
   credentials from `s`."
   [secrets s]
-  (-> (reduce #(str/replace %1 %2 "REDACTED") s secrets)
+  (-> (redact-known secrets s)
       (str/replace #"\b(?:gh[a-z]_|github_pat_)[A-Za-z0-9_.-]+" "REDACTED")
       (str/replace #"(?i)(authorization:\s*)[^\r\n]+" "$1REDACTED")
       (str/replace #"(?i)\b(https?://)[^/\s\"]+@" "$1REDACTED@")))
@@ -62,11 +85,12 @@
 
 (defn header-secrets
   "The values of request headers in `args` that can hold a credential, as
-  secrets for `redact`. Short values are ignored, as in `secrets`."
+  secrets for `redact`. Values shorter than 4 characters are ignored, because no
+  credential is that short and removing them would damage other text."
   [args]
   (->> (header-values args)
        (keep (fn [[i prefix]] (secret-value (subs (nth args i) (count prefix)))))
-       (filter #(<= 8 (count %)))
+       (filter #(<= 4 (count %)))
        distinct
        vec))
 
