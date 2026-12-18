@@ -123,6 +123,67 @@
                (json/parse-string (:in full))))
         (is (= {"event" "APPROVE"} (json/parse-string (:in minimal))))))))
 
+(deftest pr-review-with-comments
+  (with-gh [dir [(response 200 {"id" 81 "node_id" "PRR_2" "state" "COMMENTED"
+                                "body" "See" "commit_id" oid
+                                "html_url" "https://github.com/a/b/pull/13#pullrequestreview-81"})
+                 (response 422 {"message" "Unprocessable Entity"
+                                "errors" ["Line could not be resolved"]})]]
+    (let [opts {:program (fake/program dir) :repo "a/b" :number 13 :event :comment
+                :body "See" :commit-oid oid
+                :comments [{:path "src/a.clj" :line 4 :body "Off by one"}
+                           {:path "src/b.clj" :start-line 2 :line 5 :side :left
+                            :body "Remove"}
+                           {:path "src/c.clj" :start-line 40 :start-side :left :line 12
+                            :body "Both sides"}]}]
+      (is (= :commented (:state (valid schema/ReviewRef (gh/pr-review! opts)))))
+      (is (= {"event" "COMMENT" "body" "See" "commit_id" oid
+              "comments" [{"path" "src/a.clj" "line" 4 "side" "RIGHT" "body" "Off by one"}
+                          {"path" "src/b.clj" "line" 5 "side" "LEFT" "start_line" 2
+                           "start_side" "LEFT" "body" "Remove"}
+                          {"path" "src/c.clj" "line" 12 "side" "RIGHT" "start_line" 40
+                           "start_side" "LEFT" "body" "Both sides"}]}
+             (json/parse-string (:in (first (fake/calls dir))))))
+      (is (= :invalid-request (:kind (failure #(gh/pr-review! opts))))))))
+
+(deftest pr-auto-merge
+  (let [view {:out (json/generate-string {"id" "PR_kw1"})}
+        graphql (fn [data]
+                  {:out (str "HTTP/2.0 200 OK\nContent-Type: application/json\r\n\r\n"
+                             (json/generate-string data))})]
+    (with-gh [dir [view (graphql {"data" {"enablePullRequestAutoMerge"
+                                          {"pullRequest" {"autoMergeRequest"
+                                                          {"mergeMethod" "SQUASH"}}}}})
+                   view (graphql {"data" {"disablePullRequestAutoMerge"
+                                          {"pullRequest" {"autoMergeRequest" nil}}}})
+                   view (graphql {"data" {"enablePullRequestAutoMerge"
+                                          {"pullRequest" {"autoMergeRequest" nil}}}})
+                   view (graphql {"data" {"disablePullRequestAutoMerge"
+                                          {"pullRequest" {"autoMergeRequest"
+                                                          {"mergeMethod" "SQUASH"}}}}})
+                   view (assoc (graphql {"data" {"enablePullRequestAutoMerge" nil}
+                                         "errors" [{"message" "Pull request is in clean status"}]})
+                               :exit 1 :err "gh: Pull request is in clean status\n")]]
+      (let [opts {:program (fake/program dir) :repo "h.example/a/b" :number 13}]
+        (is (= {:enabled? true :method :squash}
+               (valid schema/AutoMerge
+                      (gh/pr-auto-merge! (assoc opts :method :squash :head-oid oid)))))
+        (is (= {:enabled? false :method nil}
+               (valid schema/AutoMerge (gh/pr-auto-merge! (assoc opts :disable? true)))))
+        (testing "an answer that does not show the change"
+          (is (= :parse-failed
+                 (:kind (failure #(gh/pr-auto-merge! (assoc opts :method :squash))))))
+          (is (= :parse-failed
+                 (:kind (failure #(gh/pr-auto-merge! (assoc opts :disable? true)))))))
+        (is (= :invalid-request
+               (:kind (failure #(gh/pr-auto-merge! (assoc opts :method :merge))))))
+        (let [[view enable] (fake/calls dir)
+              body (json/parse-string (:in enable))]
+          (is (= ["pr" "view" "13" "--repo=h.example/a/b" "--json=id"] (:args view)))
+          (is (some #{"--hostname=h.example"} (:args enable)))
+          (is (= {"id" "PR_kw1" "method" "SQUASH" "head" oid} (get body "variables")))
+          (is (re-find #"enablePullRequestAutoMerge" (get body "query"))))))))
+
 (deftest pr-merge
   (with-gh [dir [(response 200 {"sha" oid "merged" true
                                 "message" "Pull Request successfully merged"})
@@ -165,5 +226,18 @@
       gh/pr-merge! {:repo "a/b" :number 1}
       gh/pr-merge! {:number 1 :method :merge}
       gh/pr-merge! {:repo "a/b" :number 1 :method :rebase :title "x"}
-      gh/pr-merge! {:repo "a/b" :number 1 :method :merge :head-oid "main"})
+      gh/pr-merge! {:repo "a/b" :number 1 :method :merge :head-oid "main"}
+      gh/pr-review! {:repo "a/b" :number 1 :event :comment :body "b"
+                     :comments [{:path "a" :line 2 :start-line 2 :body "c"}]}
+      gh/pr-review! {:repo "a/b" :number 1 :event :comment :body "b"
+                     :comments [{:path "a" :line 2 :side :left :start-line 3
+                                 :start-side :left :body "c"}]}
+      gh/pr-review! {:repo "a/b" :number 1 :event :comment :body "b"
+                     :comments [{:path "a" :line 2 :start-side :left :body "c"}]}
+      gh/pr-review! {:repo "a/b" :number 1 :event :comment :body "b"
+                     :comments [{:path "a" :line 0 :body "c"}]}
+      gh/pr-review! {:repo "a/b" :number 1 :event :comment :body "b" :comments []}
+      gh/pr-auto-merge! {:repo "a/b" :number 1}
+      gh/pr-auto-merge! {:repo "a/b" :number 1 :disable? true :method :squash}
+      gh/pr-auto-merge! {:number 1 :method :squash})
     (is (empty? (fake/calls dir)))))

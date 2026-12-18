@@ -99,8 +99,11 @@ head before and after the checks and throws `:conflict` when it is another commi
 ```clojure
 (gh/pr-checks {:repo "me/app" :number 13 :required? true
                :head-oid "9fceb02d0ae598e95dc970b74767f19372d61af8"})
-``` `issue-comments` also reads
-the conversation of a pull request, and `issue-comment!` adds to it.
+```
+
+`issue-comments` also reads the conversation of a pull request, and
+`issue-comment!` adds to it. `pr-view` can also return `:files` and
+`:closing-issues`, the issues that the pull request closes.
 
 ```clojure
 (gh/pr-create! {:repo "me/app" :head "fix-crash" :base "main" :title "Fix the crash"
@@ -115,16 +118,26 @@ the conversation of a pull request, and `issue-comment!` adds to it.
                 :commit-oid "9fceb02d0ae598e95dc970b74767f19372d61af8"})
 ;; => {:database-id 80 :state :approved :commit-oid "9fceb02..." ...}
 
+(gh/pr-review! {:repo "me/app" :number 13 :event :comment :body "Two notes."
+                :commit-oid "9fceb02d0ae598e95dc970b74767f19372d61af8"
+                :comments [{:path "src/app.clj" :line 12 :body "Off by one?"}
+                           {:path "src/db.clj" :start-line 3 :line 8 :body "Unused."}]})
+
 (gh/pr-merge! {:repo "me/app" :number 13 :method :squash
                :head-oid "9fceb02d0ae598e95dc970b74767f19372d61af8"})
 ;; => {:oid "..."}
+
+(gh/pr-auto-merge! {:repo "me/app" :number 13 :method :squash
+                    :head-oid "9fceb02d0ae598e95dc970b74767f19372d61af8"})
+;; => {:enabled? true :method :squash}
 
 (gh/pr-close! {:repo "me/app" :number 13})   ; without merging
 (gh/pr-reopen! {:repo "me/app" :number 13})
 ```
 
 `pr-create!` does not push: the branch has to be on GitHub. `pr-merge!` merges now
-or throws `:conflict`. With `:head-oid` it refuses a commit that you did not see. Both
+or throws `:conflict`. `pr-auto-merge!` lets GitHub merge once the requirements
+are met, and `:disable? true` turns that off. With `:head-oid` it refuses a commit that you did not see. Both
 ids are full ids, such as `:head-ref-oid` of `pr-view`.
 
 ### Repositories, workflow runs and releases
@@ -139,6 +152,7 @@ ids are full ids, such as `:head-ref-oid` of `pr-view`.
 
 (gh/run-list {:repo "cli/cli" :workflow "lint.yml" :status :failure :limit 5})
 (gh/run-view {:repo "cli/cli" :run-id 49898620894})   ; with :jobs and steps
+(gh/run-log {:repo "cli/cli" :run-id 49898620894 :failed? true})   ; text
 
 (gh/release-list {:repo "cli/cli" :prereleases? false})
 (gh/release-view {:repo "cli/cli" :tag "v2.108.0"})  ; with :body and :assets
@@ -155,6 +169,10 @@ Without `:tag`, `release-view` reads the latest release.
 (gh/workflow-run! {:repo "me/app" :workflow "deploy.yml" :ref "main"
                    :inputs {"environment" "staging"}})
 ;; => {:run-id 99 :url "https://github.com/me/app/actions/runs/99"}
+
+(gh/run-rerun! {:repo "me/app" :run-id 99 :failed? true})   ; or :job-id
+;; => {:accepted? true}
+(gh/run-cancel! {:repo "me/app" :run-id 99})
 ```
 
 Without `:target`, `release-create!` needs a tag that is on GitHub.
@@ -338,8 +356,9 @@ someone else should not pass these on.
 - `:timeout-ms` applies to each gh command. `issue-create!` with assignees runs two.
 - When GitHub adds a new value to a field such as a state, a read with that field
   throws `:parse-failed`. Leave the field out with `:fields`, or use `api`.
-- There are no operations for comments on lines of a review, logs of runs, files
-  of releases, auto-merge, merge queues or deletions. `api!` and `exec` can do these.
+- There are no operations for files of releases, merge queues or deletions.
+  `api!` and `exec` can do these.
+- `:files` and `:closing-issues` of `pr-view` hold at most 100 items.
 
 ## Examples
 
