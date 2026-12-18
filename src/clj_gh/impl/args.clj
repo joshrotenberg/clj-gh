@@ -195,6 +195,50 @@
       (into (repo-flag opts))
       (cond-> attempt (conj (str "--attempt=" attempt)))))
 
+(defn run-log [{:keys [run-id job-id failed? attempt] :as opts}]
+  (-> ["run" "view" (str run-id)]
+      (into (repo-flag opts))
+      (cond->
+       job-id (conj (str "--job=" job-id))
+       attempt (conj (str "--attempt=" attempt)))
+      (conj (if failed? "--log-failed" "--log"))))
+
+(defn run-rerun-problem [{:keys [run-id job-id failed?]}]
+  (cond
+    (= (boolean run-id) (boolean job-id)) [[:run-id] "or :job-id is required, not both"]
+    (and job-id failed?) [[:failed?] "does not apply to :job-id"]))
+
+(defn run-rerun
+  "Options for `api!`."
+  [{:keys [run-id job-id failed? debug?] :as opts}]
+  (assoc (repo-api opts (cond
+                          job-id (str "actions/jobs/" job-id "/rerun")
+                          failed? (str "actions/runs/" run-id "/rerun-failed-jobs")
+                          :else (str "actions/runs/" run-id "/rerun")))
+         :method :post
+         :body (cond-> {} debug? (assoc :enable_debug_logging true))))
+
+(defn run-cancel
+  "Options for `api!`."
+  [{:keys [run-id] :as opts}]
+  (assoc (repo-api opts (str "actions/runs/" run-id "/cancel")) :method :post))
+
+(defn pr-auto-merge-problem [{:keys [method disable? head-oid]}]
+  (cond
+    (and disable? (or method head-oid))
+    [[(if method :method :head-oid)] "does not apply to :disable?"]
+    (and (not disable?) (not method)) [[:method] "is required"]))
+
+(def auto-merge-mutation
+  "mutation($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID) {
+  enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head}) {
+    pullRequest { autoMergeRequest { mergeMethod } } } }")
+
+(def disable-auto-merge-mutation
+  "mutation($id: ID!) {
+  disablePullRequestAutoMerge(input: {pullRequestId: $id}) {
+    pullRequest { autoMergeRequest { mergeMethod } } } }")
+
 (defn release-list [{:keys [drafts? prereleases? limit] :as opts}]
   (-> ["release" "list"]
       (into (repo-flag opts))
@@ -296,17 +340,32 @@
 (defn pr-ready [{:keys [undo?] :as opts}]
   (cond-> (pr-state "ready" opts) undo? (conj "--undo")))
 
-(defn pr-review-problem [{:keys [event body]}]
-  (when (and (not= :approve event) (nil? body))
-    [[:body] (str "is required for " event)]))
+(defn pr-review-problem [{:keys [event body comments]}]
+  (or (when (and (not= :approve event) (nil? body))
+        [[:body] (str "is required for " event)])
+      (first (keep-indexed
+              (fn [i {:keys [line start-line start-side]}]
+                (cond
+                  (and start-line (>= start-line line))
+                  [[:comments i :start-line] "must be before :line"]
+                  (and start-side (not start-line))
+                  [[:comments i :start-side] "needs :start-line"]))
+              comments))))
+
+(defn- review-comment [{:keys [path body line side start-line start-side]}]
+  (cond-> {:path path :body body :line line
+           :side (upper-case (name (or side :right)))}
+    start-line (assoc :start_line start-line
+                      :start_side (upper-case (name (or start-side side :right))))))
 
 (defn pr-review
   "Options for `api!`."
-  [{:keys [number event body commit-oid] :as opts}]
+  [{:keys [number event body comments commit-oid] :as opts}]
   (assoc (repo-api opts (str "pulls/" number "/reviews"))
          :method :post
          :body (cond-> {:event (upper-case (native-enum event))}
                  body (assoc :body body)
+                 comments (assoc :comments (mapv review-comment comments))
                  commit-oid (assoc :commit_id commit-oid))))
 
 (defn pr-merge-problem [{:keys [method] :as opts}]

@@ -22,6 +22,26 @@ Plan for 0.1.0. There are no new features in it.
 - CI passes on Linux and macOS.
 - There is no license file.
 
+## Interval 29: what banco needs from GitHub (2026-12-18)
+
+- Library: clj-gh
+- Objective: the operations that banco, the first consumer, asked for: the
+  files and closing issues of a pull request, reviews with comments on lines,
+  logs of workflow runs, running them again or cancelling them, and auto-merge.
+- Acceptance: `pr-view` returns `:files` and `:closing-issues`. `pr-review!`
+  sends `:comments` with the review, and refuses a `:start-line` that is not
+  before `:line`. `run-log` returns gh's text. `run-rerun!` takes a run or a job,
+  all of it or only what failed. `run-cancel!`. `pr-auto-merge!` turns auto-merge
+  on with a method and an expected head, or off.
+- Implemented: the fields, `ReviewComment`, `run-log`, `run-rerun!`,
+  `run-cancel!` and `pr-auto-merge!`, which reads the id of the pull request and
+  sends a GraphQL mutation. All new writes are `:write`.
+- Verification: 109 tests with 3007 assertions on Babashka. clj-kondo and cljfmt
+  are clean. The new mutations are tested with the fake gh only.
+- Open problems: gh reads at most 100 files and closing issues in `pr-view`.
+- Commit: pull request.
+- Next: release download, then the rest of the coverage plan.
+
 ## Interval 28: follow-ups from the review of the P0 changes (2026-12-17)
 
 - Library: clj-gh

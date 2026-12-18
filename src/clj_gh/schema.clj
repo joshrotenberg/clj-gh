@@ -330,8 +330,8 @@
 
 (def PrField
   [:enum :additions :assignees :author :base-ref-name :base-ref-oid :body
-   :changed-files :closed-at :comments :created-at :cross-repository? :deletions
-   :draft? :head-ref-name :head-ref-oid :head-repository :id :labels
+   :changed-files :closed-at :closing-issues :comments :created-at
+   :cross-repository? :deletions :draft? :files :head-ref-name :head-ref-oid :head-repository :id :labels
    :maintainer-can-modify? :merge-commit :merge-state-status :mergeable
    :merged-at :merged-by :milestone :number :review-decision :review-requests
    :reviews :state :title :updated-at :url])
@@ -379,6 +379,22 @@
 
 (def Reviews [:vector Review])
 
+(def ClosingIssue
+  "An issue that a pull request closes when it is merged. `:repo` is nil when
+  gh does not name the repository."
+  [:map
+   [:number ItemNumber]
+   [:url :string]
+   [:repo [:maybe :string]]])
+
+(def ChangedFile
+  "A file of a pull request as `pr-view` reads it."
+  [:map
+   [:path :string]
+   [:status [:enum :added :deleted :modified :renamed :copied :changed]]
+   [:additions :int]
+   [:deletions :int]])
+
 (def Pr
   "Holds the requested fields."
   [:map {:closed true}
@@ -390,11 +406,13 @@
    [:body {:optional true} :string]
    [:changed-files {:optional true} :int]
    [:closed-at {:optional true} [:maybe Time]]
+   [:closing-issues {:optional true} [:vector ClosingIssue]]
    [:comments {:optional true} [:vector Comment]]
    [:created-at {:optional true} Time]
    [:cross-repository? {:optional true} :boolean]
    [:deletions {:optional true} :int]
    [:draft? {:optional true} :boolean]
+   [:files {:optional true} [:vector ChangedFile]]
    [:head-ref-name {:optional true} :string]
    [:head-ref-oid {:optional true} :string]
    [:head-repository {:optional true} [:maybe :string]]
@@ -813,6 +831,18 @@
    [:number ItemNumber]
    [:undo? {:optional true} :boolean]))
 
+(def ReviewComment
+  "A comment on lines of a file in a review. `:line` is the last line of the
+  comment and `:start-line` the first, when it spans several. `:side` is
+  `:right` for the new version (default) and `:left` for the old one."
+  [:map {:closed true}
+   [:path [:string {:min 1}]]
+   [:body Text]
+   [:line [:int {:min 1}]]
+   [:side {:optional true} [:enum :left :right]]
+   [:start-line {:optional true} [:int {:min 1}]]
+   [:start-side {:optional true} [:enum :left :right]]])
+
 (def PrReviewOptions
   "`:body` is required, except for `:approve`."
   (options
@@ -820,6 +850,7 @@
    [:number ItemNumber]
    [:event [:enum :approve :request-changes :comment]]
    [:body {:optional true} Text]
+   [:comments {:optional true} [:vector {:min 1} ReviewComment]]
    [:commit-oid {:optional true} CommitOid]))
 
 (def ReviewRef
@@ -841,6 +872,21 @@
    [:message {:optional true} Arg]))
 
 (def Merged [:map [:oid :string]])
+
+(def PrAutoMergeOptions
+  "`:method` is required, except with `:disable?`."
+  (options
+   [:repo Repo]
+   [:number ItemNumber]
+   [:method {:optional true} [:enum :merge :squash :rebase]]
+   [:head-oid {:optional true} CommitOid]
+   [:disable? {:optional true} :boolean]))
+
+(def AutoMerge
+  "The auto-merge state of a pull request. `:method` is nil when it is off."
+  [:map
+   [:enabled? :boolean]
+   [:method [:maybe [:enum :merge :squash :rebase]]]])
 
 ;; Mutations of labels, milestones, releases and workflows
 
@@ -928,3 +974,28 @@
   [:map
    [:run-id :int]
    [:url :string]])
+
+(def RunLogOptions
+  (options
+   [:repo {:optional true} Repo]
+   [:run-id [:int {:min 1}]]
+   [:job-id {:optional true} [:int {:min 1}]]
+   [:failed? {:optional true} :boolean]
+   [:attempt {:optional true} [:int {:min 1}]]))
+
+(def RunChangeOptions
+  (options
+   [:repo Repo]
+   [:run-id [:int {:min 1}]]))
+
+(def RunRerunOptions
+  (options
+   [:repo Repo]
+   [:run-id {:optional true} [:int {:min 1}]]
+   [:job-id {:optional true} [:int {:min 1}]]
+   [:failed? {:optional true} :boolean]
+   [:debug? {:optional true} :boolean]))
+
+(def Accepted
+  "GitHub accepted the request. The work happens later."
+  [:map [:accepted? [:= true]]])

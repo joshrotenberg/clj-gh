@@ -417,6 +417,9 @@
   - `:fields` vector of fields to return (default: those of `pr-list`, `:body`,
     the commits, the merge state and the size)
 
+  `:files` and `:closing-issues` hold at most 100 items, because gh reads one
+  page of them. `pr-files` reads every file.
+
   GitHub computes `:mergeable` in the background. It is `:unknown` until then.
   Throws `:not-found` when there is no such pull request."
   {:clj-gh/effect :read
@@ -628,6 +631,24 @@
   (error/check-options! :run-view schema/RunViewOptions opts)
   (fetch :run-view opts (args/run-view opts) schema/Run
          resource/parse-one resource/run-fields (conj run-list-fields :jobs)))
+
+(defn run-log
+  "Read the log of a workflow run as text.
+
+  - `:run-id` (required)
+  - `:job-id` only this job
+  - `:failed?` only the steps that failed (default: false)
+  - `:attempt` number (default: the latest)
+  - `:repo` as in `repo-view`
+
+  Each line is the job, the step and a time stamp with the text, separated by
+  tabs, as gh prints it. Throws when the run has not finished, because GitHub
+  keeps no log before that."
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/RunLogOptions] :string]}
+  [opts]
+  (error/check-options! :run-log schema/RunLogOptions opts)
+  (:out (apply gh :run-log opts (args/run-log opts))))
 
 (defn release-list
   "List releases, newest first.
@@ -995,12 +1016,17 @@
   - `:repo`, `:number` (required)
   - `:event` `:approve`, `:request-changes` or `:comment` (required)
   - `:body` Markdown (required, except for `:approve`)
+  - `:comments` vector of comments on lines, each with `:path`, `:line` and
+    `:body`, and optionally `:side`, `:start-line` and `:start-side`. See
+    `clj-gh.schema/ReviewComment`. The lines must be part of the diff.
   - `:commit-oid` full id of the commit that was reviewed (default: the newest).
-    Give it, because someone can push after you read the changes.
+    Give it, because someone can push after you read the changes. Lines of
+    `:comments` refer to this commit.
 
   Returns `:id`, `:database-id`, `:state`, `:url` and `:commit-oid`. Throws
   `:invalid-request` when GitHub refuses the review, for example an approval of
-  your own pull request."
+  your own pull request or a line outside the diff. The review and its comments
+  are created together or not at all."
   {:clj-gh/effect :write
    :malli/schema [:=> [:cat schema/PrReviewOptions] schema/ReviewRef]}
   [opts]
@@ -1033,6 +1059,43 @@
   (check-rule! :pr-merge! (args/pr-merge-problem opts))
   (let [response (api* :pr-merge! (merge (common opts) (args/pr-merge opts)))]
     (parsed :pr-merge! {} schema/Merged (resource/merged (:body response)))))
+
+(defn pr-auto-merge!
+  "Turn on auto-merge: GitHub merges the pull request when its requirements are
+  met, such as reviews and checks.
+
+  - `:repo`, `:number` (required)
+  - `:method` `:merge`, `:squash` or `:rebase` (required, except with `:disable?`)
+  - `:head-oid` full id of the commit that the branch must have. GitHub refuses
+    auto-merge for another head, and a later push turns it off.
+  - `:disable?` turn auto-merge off
+
+  Returns `:enabled?` and `:method`. Throws `:invalid-request` when the repository
+  does not allow auto-merge, or when the pull request can be merged now. Then
+  use `pr-merge!`."
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/PrAutoMergeOptions] schema/AutoMerge]}
+  [{:keys [method head-oid disable?] :as opts}]
+  (error/check-options! :pr-auto-merge! schema/PrAutoMergeOptions opts)
+  (check-rule! :pr-auto-merge! (args/pr-auto-merge-problem opts))
+  (let [{:keys [id]} (fetch :pr-auto-merge! opts (args/pr-view opts) schema/Pr
+                            resource/parse-one resource/pr-fields [:id])
+        query (if disable? args/disable-auto-merge-mutation args/auto-merge-mutation)
+        data (graphql* :pr-auto-merge!
+                       (cond-> (assoc (common opts)
+                                      :query query
+                                      :variables (cond-> {:id id}
+                                                   method (assoc :method ({:merge "MERGE"
+                                                                           :squash "SQUASH"
+                                                                           :rebase "REBASE"} method))
+                                                   head-oid (assoc :head head-oid)))
+                         (:host (args/repo-api opts "")) (assoc :host (:host (args/repo-api opts "")))))
+        request (get-in data [(if disable? "disablePullRequestAutoMerge" "enablePullRequestAutoMerge")
+                              "pullRequest" "autoMergeRequest"])]
+    (parsed :pr-auto-merge! {} schema/AutoMerge
+            (when (or (nil? request) (map? request))
+              {:enabled? (some? request)
+               :method (some-> request (get "mergeMethod") parse/enum)}))))
 
 (defn- rest-change!
   "Send a REST request and convert the resource in the response."
@@ -1149,6 +1212,39 @@
   (check-rule! :release-edit!
                (args/change-problem [:name :body :draft? :prerelease? :latest?] opts))
   (release-change! :release-edit! opts (args/release-edit opts) body))
+
+(defn run-rerun!
+  "Run a workflow run again, or one of its jobs.
+
+  - `:repo` (required)
+  - `:run-id` or `:job-id` (one of them is required)
+  - `:failed?` only the jobs that failed, and those that depend on them
+  - `:debug?` with debug logging
+
+  Returns `{:accepted? true}`. The new attempt starts later, with the same run
+  id. Throws `:forbidden` or `:conflict` when the run cannot run again, for
+  example because it has not finished."
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/RunRerunOptions] schema/Accepted]}
+  [opts]
+  (error/check-options! :run-rerun! schema/RunRerunOptions opts)
+  (check-rule! :run-rerun! (args/run-rerun-problem opts))
+  (api* :run-rerun! (merge (common opts) (args/run-rerun opts)))
+  {:accepted? true})
+
+(defn run-cancel!
+  "Cancel a workflow run.
+
+  - `:repo`, `:run-id` (required)
+
+  Returns `{:accepted? true}`. The run stops later. Throws `:conflict` when it
+  has finished."
+  {:clj-gh/effect :write
+   :malli/schema [:=> [:cat schema/RunChangeOptions] schema/Accepted]}
+  [opts]
+  (error/check-options! :run-cancel! schema/RunChangeOptions opts)
+  (api* :run-cancel! (merge (common opts) (args/run-cancel opts)))
+  {:accepted? true})
 
 (defn workflow-run!
   "Start a workflow that has a `workflow_dispatch` trigger.

@@ -142,6 +142,19 @@
         (is (= {:kind :not-found :http-status 404}
                (select-keys (failure #(gh/run-view opts)) [:kind :http-status])))))))
 
+(deftest run-log
+  (let [log "build\tRun tests\t2026-12-16T23:42:21.1Z FAIL in (x)\n"]
+    (with-gh [dir [{:out log} {:out log}
+                   {:err "run 7 is still in progress; logs will be available when it is complete\n"
+                    :exit 1}]]
+      (let [opts {:program (fake/program dir) :repo "a/b" :run-id 7}]
+        (is (= log (gh/run-log (assoc opts :failed? true :job-id 3 :attempt 2))))
+        (is (= log (gh/run-log opts)))
+        (is (= :command-failed (:kind (failure #(gh/run-log opts)))))
+        (is (= [["run" "view" "7" "--repo=a/b" "--job=3" "--attempt=2" "--log-failed"]
+                ["run" "view" "7" "--repo=a/b" "--log"]]
+               (map :args (take 2 (fake/calls dir)))))))))
+
 (deftest release-list
   (with-gh [dir [{:out (json/generate-string
                         [{"createdAt" "2026-12-16T20:34:57Z" "isDraft" true "isLatest" false

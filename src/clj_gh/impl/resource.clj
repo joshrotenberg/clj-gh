@@ -90,6 +90,18 @@
    :submitted-at (time* submittedAt)
    :commit-oid ((part "oid") commit)})
 
+(def ^:private closing-issue
+  (object (fn [{:strs [number url repository]}]
+            (let [{:strs [name owner]} (when (map? repository) repository)
+                  login (when (map? owner) (get owner "login"))]
+              {:number number
+               :url url
+               :repo (when (and name login) (str login "/" name))}))))
+
+(def ^:private changed-file
+  (object (fn [{:strs [path changeType additions deletions]}]
+            {:path path :status (enum changeType) :additions additions :deletions deletions})))
+
 (def pr-fields
   {:additions ["additions" identity]
    :assignees ["assignees" (each user)]
@@ -99,11 +111,13 @@
    :body ["body" identity]
    :changed-files ["changedFiles" identity]
    :closed-at ["closedAt" time*]
+   :closing-issues ["closingIssuesReferences" (each closing-issue)]
    :comments ["comments" (each comment*)]
    :created-at ["createdAt" identity]
    :cross-repository? ["isCrossRepository" identity]
    :deletions ["deletions" identity]
    :draft? ["isDraft" identity]
+   :files ["files" (each changed-file)]
    :head-ref-name ["headRefName" identity]
    :head-ref-oid ["headRefOid" identity]
    ;; Null when the fork is deleted.

@@ -22,6 +22,9 @@
   {"additions" 3 "assignees" [] "author" octocat
    "baseRefName" "main" "baseRefOid" "aaa" "body" "Text"
    "changedFiles" 1 "closedAt" nil "comments" []
+   "closingIssuesReferences" [{"id" "I_1" "number" 12 "url" "https://github.com/a/b/issues/12"
+                               "repository" {"id" "R_1" "name" "b" "owner" {"id" "U_1" "login" "a"}}}]
+   "files" [{"path" "src/x.clj" "additions" 3 "deletions" 0 "changeType" "MODIFIED"}]
    "createdAt" "2026-12-15T20:39:40Z" "deletions" 0
    "headRefName" "topic" "headRefOid" "bbb"
    "headRepository" {"id" "R_1" "name" "b" "nameWithOwner" "a/b"}
@@ -64,7 +67,11 @@
                  (select-keys result [:state :draft? :mergeable :merge-state-status
                                       :merge-commit :merged-by :merged-at
                                       :review-decision :head-repository
-                                      :review-requests])))))
+                                      :review-requests])))
+          (is (= {:closing-issues [{:number 12 :url "https://github.com/a/b/issues/12"
+                                    :repo "a/b"}]
+                  :files [{:path "src/x.clj" :status :modified :additions 3 :deletions 0}]}
+                 (select-keys result [:closing-issues :files])))))
       (testing "merged, from a fork that is gone"
         (is (= {:state :merged :merge-commit "ccc" :head-repository nil
                 :review-decision :review-required

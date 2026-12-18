@@ -124,10 +124,38 @@
         (is (= [{"name" "@x" "n" "1"} {}]
                (map (comp json/parse-string :in) [full minimal])))))))
 
+(deftest runs
+  (let [empty-response {:out "HTTP/2.0 201 Created\r\n\r\n"}
+        accepted {:out "HTTP/2.0 202 Accepted\nContent-Type: application/json\r\n\r\n{}"}]
+    (with-gh [dir [empty-response empty-response empty-response accepted
+                   (response 409 {"message" "Cannot cancel a workflow run that is completed."})
+                   (response 403 {"message" "This workflow run cannot be rerun"})]]
+      (let [opts {:program (fake/program dir) :repo "a/b"}]
+        (is (= {:accepted? true}
+               (valid schema/Accepted (gh/run-rerun! (assoc opts :run-id 7 :failed? true)))))
+        (is (= {:accepted? true} (gh/run-rerun! (assoc opts :run-id 7 :debug? true))))
+        (is (= {:accepted? true} (gh/run-rerun! (assoc opts :job-id 3))))
+        (is (= {:accepted? true} (valid schema/Accepted (gh/run-cancel! (assoc opts :run-id 7)))))
+        (is (= :conflict (:kind (failure #(gh/run-cancel! (assoc opts :run-id 7))))))
+        (is (= :forbidden (:kind (failure #(gh/run-rerun! (assoc opts :run-id 7))))))
+        (is (= [["repos/a/b/actions/runs/7/rerun-failed-jobs" {}]
+                ["repos/a/b/actions/runs/7/rerun" {"enable_debug_logging" true}]
+                ["repos/a/b/actions/jobs/3/rerun" {}]]
+               (for [{:keys [args in]} (take 3 (fake/calls dir))]
+                 [(first (filter #(re-find #"^repos/" %) args))
+                  (json/parse-string in)])))
+        (is (= ["api" "--method=POST" "repos/a/b/actions/runs/7/cancel" "--include"]
+               (:args (nth (fake/calls dir) 3))))))))
+
 (deftest invalid-options
   (with-gh [dir []]
     (are [f opts] (= :invalid-options
                      (:kind (failure #(f (assoc opts :program (fake/program dir))))))
+      gh/run-rerun! {:repo "a/b"}
+      gh/run-rerun! {:repo "a/b" :run-id 1 :job-id 2}
+      gh/run-rerun! {:repo "a/b" :job-id 2 :failed? true}
+      gh/run-rerun! {:run-id 1}
+      gh/run-cancel! {:run-id 1}
       gh/label-create! {:name "x"}
       gh/label-create! {:repo "a/b" :name "x" :color "#ffffff"}
       gh/label-edit! {:repo "a/b" :name "x"}

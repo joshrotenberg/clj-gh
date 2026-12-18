@@ -38,6 +38,9 @@
 (def ^:private pull-request
   (merge issue
          {"additions" 3 "baseRefName" "main" "baseRefOid" "aaa" "changedFiles" 1
+          "closingIssuesReferences" [{"number" 12 "url" "https://github.com/a/b/issues/12"
+                                      "repository" {"name" "b" "owner" {"login" "a"}}}]
+          "files" [{"path" "x" "additions" 1 "deletions" 0 "changeType" "ADDED"}]
           "deletions" 0 "headRefName" "topic" "headRefOid" "bbb"
           "headRepository" {"id" "R_1" "name" "b" "nameWithOwner" "a/b"}
           "isCrossRepository" false "isDraft" true "maintainerCanModify" false
@@ -177,11 +180,14 @@
      [#'gh/release-edit! {:repo "a/b" :tag "v1" :name "N"}
       {:out "https://github.com/a/b/releases/tag/v1\n"}]
      [#'gh/workflow-run! {:repo "a/b" :workflow "ci.yml" :ref "main"}
-      {:out "https://github.com/a/b/actions/runs/5\n"}]]))
+      {:out "https://github.com/a/b/actions/runs/5\n"}]
+     [#'gh/run-rerun! {:repo "a/b" :run-id 5 :failed? true} {:http {"id" 5}}]
+     [#'gh/run-cancel! {:repo "a/b" :run-id 5} {:http {"id" 5}}]]))
 
 (def ^:private not-covered
-  "Operations that return text as it is."
-  '#{error-data exec pr-diff})
+  "Operations that return text as it is, and `pr-auto-merge!`, which reads two
+  responses of different forms. Its tests are in `pr-mutation-test`."
+  '#{error-data exec pr-diff run-log pr-auto-merge!})
 
 (defn- output
   "The output streams of a response."
