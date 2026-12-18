@@ -792,6 +792,8 @@
    [:problems {:optional true} [:vector :map]]
    ;; An issue or pull request that exists, because a later step failed.
    [:created {:optional true} IssueRef]
+   ;; Files that `release-download!` wrote before it failed.
+   [:downloaded {:optional true} Downloaded]
    [:http-status {:optional true} :int]
    [:response {:optional true} Response]
    ;; The responses that `graphql-pages` read before the error.

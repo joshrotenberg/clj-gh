@@ -186,9 +186,9 @@
 
 (def ^:private not-covered
   "Operations that return text as it is, `pr-auto-merge!`, which reads two
-  responses of different forms, and `release-download`, which reads no output of
+  responses of different forms, and `release-download!`, which reads no output of
   gh. Their tests are in the other namespaces."
-  '#{error-data exec pr-diff run-log pr-auto-merge! release-download})
+  '#{error-data exec pr-diff run-log pr-auto-merge! release-download!})
 
 (defn- output
   "The output streams of a response."

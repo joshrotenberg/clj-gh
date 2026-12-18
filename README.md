@@ -158,11 +158,12 @@ ids are full ids, such as `:head-ref-oid` of `pr-view`.
 (gh/release-view {:repo "cli/cli" :tag "v2.108.0"})  ; with :body and :assets
 ```
 
-Without `:tag`, `release-view` reads the latest release. `release-download` writes
-assets into an existing directory and returns the files it added:
+Without `:tag`, `release-view` reads the latest release. `release-download!` writes
+assets into an existing directory and returns the files it added. It changes the
+local disk, not GitHub, so it is `:write`:
 
 ```clojure
-(gh/release-download {:repo "cli/cli" :tag "v2.108.0" :dir "/tmp/gh"
+(gh/release-download! {:repo "cli/cli" :tag "v2.108.0" :dir "/tmp/gh"
                       :patterns ["*_linux_amd64.tar.gz"]})
 ;; => [{:name "gh_2.108.0_linux_amd64.tar.gz" :path "/tmp/gh/gh_2.108.0_linux_amd64.tar.gz"}]
 ```

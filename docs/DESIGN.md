@@ -171,6 +171,8 @@ Operations such as `issue-list` use gh's `--json` flag and convert the result.
 - `:clj-gh/effect` metadata is `:read`, `:write`, `:unknown` or `:none`. Every
   name that ends in `!` is `:write`, and only those. `exec` is `:unknown`,
   because it runs any gh command. A test checks this for every public var.
+  `:write` covers the local disk too: `release-download!` changes nothing on
+  GitHub, but it writes files where `:dir` says.
 - The library is not a sandbox. `api!` and `graphql!` have the authority of the
   account, and `:program`, `:env`, `:cwd`, `:headers` and `:in` reach the machine
   or the request directly. A caller that exposes operations to someone else

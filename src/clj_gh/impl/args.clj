@@ -252,8 +252,9 @@
       (into (repo-flag opts))))
 
 (defn release-download-problem [{:keys [tag patterns archive]}]
-  (when-not (or tag patterns archive)
-    [[:tag] "or :patterns or :archive is required"]))
+  (cond
+    (and patterns archive) [[:archive] "does not apply with :patterns"]
+    (not (or tag patterns archive)) [[:tag] "or :patterns or :archive is required"]))
 
 (defn release-download
   "`dir` is the absolute directory."
