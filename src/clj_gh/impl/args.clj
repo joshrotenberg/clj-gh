@@ -251,6 +251,19 @@
   (-> (cond-> ["release" "view"] tag (conj tag))
       (into (repo-flag opts))))
 
+(defn release-download-problem [{:keys [tag patterns archive]}]
+  (when-not (or tag patterns archive)
+    [[:tag] "or :patterns or :archive is required"]))
+
+(defn release-download
+  "`dir` is the absolute directory."
+  [{:keys [tag patterns archive] :as opts} dir]
+  (-> (cond-> ["release" "download"] tag (conj tag))
+      (into (repo-flag opts))
+      (conj (str "--dir=" dir))
+      (into (for [p patterns] (str "--pattern=" p)))
+      (cond-> archive (conj (str "--archive=" (name archive))))))
+
 ;; Mutations. Long text goes to standard input.
 
 (defn- list-flags [flag values]

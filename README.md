@@ -158,7 +158,16 @@ ids are full ids, such as `:head-ref-oid` of `pr-view`.
 (gh/release-view {:repo "cli/cli" :tag "v2.108.0"})  ; with :body and :assets
 ```
 
-Without `:tag`, `release-view` reads the latest release.
+Without `:tag`, `release-view` reads the latest release. `release-download` writes
+assets into an existing directory and returns the files it added:
+
+```clojure
+(gh/release-download {:repo "cli/cli" :tag "v2.108.0" :dir "/tmp/gh"
+                      :patterns ["*_linux_amd64.tar.gz"]})
+;; => [{:name "gh_2.108.0_linux_amd64.tar.gz" :path "/tmp/gh/gh_2.108.0_linux_amd64.tar.gz"}]
+```
+
+It never replaces a file that is already there.
 
 ```clojure
 (gh/release-create! {:repo "me/app" :tag "v1.0" :target "main" :name "1.0"
@@ -356,7 +365,8 @@ someone else should not pass these on.
 - `:timeout-ms` applies to each gh command. `issue-create!` with assignees runs two.
 - When GitHub adds a new value to a field such as a state, a read with that field
   throws `:parse-failed`. Leave the field out with `:fields`, or use `api`.
-- There are no operations for files of releases, merge queues or deletions.
+- There are no operations for uploading files of releases, merge queues or
+  deletions.
   `api!` and `exec` can do these.
 - `:files` and `:closing-issues` of `pr-view` hold at most 100 items.
 

@@ -684,6 +684,41 @@
          resource/parse-one resource/release-view-fields
          (keys resource/release-view-fields)))
 
+(defn- file-names [^java.io.File dir]
+  (set (keep #(when (.isFile ^java.io.File %) (.getName ^java.io.File %))
+             (.listFiles dir))))
+
+(defn release-download
+  "Download the assets of a release into a directory.
+
+  - `:dir` directory to write the files to (required). It must exist. A relative
+    path is relative to `:cwd`.
+  - `:tag` (default: the latest release)
+  - `:patterns` vector of glob patterns, such as \"*.tar.gz\" (default: every
+    asset). Required without `:tag`, unless `:archive` is given.
+  - `:archive` `:zip` or `:tar.gz` for the source code instead of the assets
+  - `:repo` as in `repo-view`
+
+  Returns the files that were added to `:dir`, each with `:name` and `:path`. It
+  changes nothing on GitHub. A file that is already in `:dir` is not replaced:
+  gh stops with an error, and the files it wrote before stay. Throws `:not-found`
+  when there is no such release, and `:command-failed` when no asset matches."
+  {:clj-gh/effect :read
+   :malli/schema [:=> [:cat schema/ReleaseDownloadOptions] schema/Downloaded]}
+  [{:keys [cwd] :as opts}]
+  (error/check-options! :release-download schema/ReleaseDownloadOptions opts)
+  (when-let [[path message] (args/release-download-problem opts)]
+    (error/reject! :release-download path message))
+  (let [given (java.io.File. ^String (:dir opts))
+        dir (if (.isAbsolute given) given (java.io.File. ^String (or cwd ".") ^String (:dir opts)))]
+    (when-not (.isDirectory dir)
+      (error/reject! :release-download [:dir] "must be a directory that exists"))
+    (let [dir (.getCanonicalFile dir)
+          before (file-names dir)]
+      (apply gh :release-download opts (args/release-download opts (str dir)))
+      (vec (for [n (sort (remove before (file-names dir)))]
+             {:name n :path (str (java.io.File. dir ^String n))})))))
+
 (defn label-list
   "List all labels of a repository.
 

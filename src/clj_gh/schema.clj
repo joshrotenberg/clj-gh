@@ -620,6 +620,19 @@
    [:repo {:optional true} Repo]
    [:tag {:optional true} Selector]))
 
+(def ReleaseDownloadOptions
+  "Without `:tag`, `:patterns` or `:archive` is required."
+  (options
+   [:repo {:optional true} Repo]
+   [:tag {:optional true} Selector]
+   [:dir [:and Arg [:string {:min 1}]]]
+   [:patterns {:optional true} [:vector {:min 1} [:and Arg [:string {:min 1}]]]]
+   [:archive {:optional true} [:enum :zip :tar.gz]]))
+
+(def Downloaded
+  "The files that a download added, by name, with their paths."
+  [:vector [:map [:name :string] [:path :string]]])
+
 (def ReleaseSummary
   [:map {:closed true}
    [:tag-name :string]
